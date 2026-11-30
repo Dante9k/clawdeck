@@ -14,7 +14,9 @@ const docker = (...args) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 let cookie = '',
-  base = '';
+  base = '',
+  cloneVolume;
+const cloneName = 'clawdeck-test-copy-' + suffix;
 async function request(route, method = 'GET', body = {}, extra = {}) {
   const response = await fetch(base + '/api' + route, {
     method,
@@ -105,15 +107,59 @@ try {
     revision: current.revision,
   });
   assert.deepEqual((await request('/instances/' + id + '/config')).value.config, before.config);
+  const preview = (
+    await request('/instances/' + id + '/clone-preview', 'POST', { name: cloneName })
+  ).value;
+  assert.equal(preview.files, 2);
+  assert.equal(preview.redacted.length, 1);
+  assert.equal(preview.skipped.length, 1);
+  const copy = (
+    await request(
+      '/instances/' + id + '/clone',
+      'POST',
+      { name: cloneName, revision: preview.revision },
+      { 'Idempotency-Key': 'clone-smoke-' + suffix },
+    )
+  ).value;
+  cloneVolume = copy.volume;
+  await ready(() => assert.equal(JSON.parse(docker('inspect', cloneName))[0].State.Running, true));
+  const copied = (await request('/instances/' + copy.id + '/config')).value.config;
+  assert.equal(copied.providers.fixture.apiKey, '');
+  const memory = docker(
+    'exec',
+    cloneName,
+    'node',
+    '-e',
+    "process.stdout.write(require('node:fs').readFileSync('/clawdeck/workspaces/default/MEMORY.md','utf8'))",
+  );
+  assert.match(memory, /Remember the project/);
+  assert.ok(!memory.includes('fixture-test-secret') && !memory.includes('fixture-env-secret'));
+  assert.ok(!docker('inspect', cloneName).includes('fixture-env-secret'));
+  assert.deepEqual((await request('/instances/' + id + '/config')).value.config, before.config);
+  assert.equal(
+    (
+      await request(
+        '/instances/' + id + '/clone',
+        'POST',
+        { name: cloneName, revision: preview.revision },
+        { 'Idempotency-Key': 'clone-smoke-' + suffix },
+      )
+    ).value.replayed,
+    true,
+  );
   await request('/instances/' + id + '/stop', 'POST');
   await request('/instances/' + id + '/start', 'POST');
   console.log(
     'Docker fixture smoke passed: exec, native-validation protocol, redaction, write, backup, restore, lifecycle, idempotency.',
   );
 } finally {
-  for (const name of [panel, gateway])
+  for (const name of [panel, gateway, cloneName])
     try {
       docker('rm', '-f', name);
+    } catch {}
+  if (cloneVolume)
+    try {
+      docker('volume', 'rm', cloneVolume);
     } catch {}
   try {
     docker('image', 'rm', image);

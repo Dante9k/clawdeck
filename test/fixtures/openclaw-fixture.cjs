@@ -4,6 +4,13 @@ const fs = require('node:fs');
 const file = process.env.OPENCLAW_CONFIG_PATH;
 if (process.argv[2] === 'fixture-server') {
   fs.mkdirSync('/state', { recursive: true });
+  fs.mkdirSync('/state/workspace/memory', { recursive: true });
+  fs.writeFileSync(
+    '/state/workspace/MEMORY.md',
+    'Remember the project. fixture-test-secret fixture-env-secret',
+  );
+  fs.writeFileSync('/state/workspace/memory/day.md', 'Daily memory');
+  fs.writeFileSync('/state/workspace/.env', 'PRIVATE_DATA=fixture-env-secret');
   fs.writeFileSync(
     file,
     JSON.stringify({
@@ -38,4 +45,5 @@ else if (process.argv[2] === 'config' && process.argv[3] === 'validate') {
     console.log('{"valid":false}');
     process.exitCode = 1;
   }
-} else process.exitCode = 1;
+} else if (process.argv[2] === 'gateway') setInterval(() => {}, 1000);
+else process.exitCode = 1;

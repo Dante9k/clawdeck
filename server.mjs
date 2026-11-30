@@ -10,6 +10,8 @@ import { demoData } from './lib/demo.mjs';
 import { Operations } from './lib/operations.mjs';
 import { AuditLog } from './lib/audit.mjs';
 import { createFleet } from './lib/fleet.mjs';
+import { prepareClone, cloneReport, createClone } from './lib/clone.mjs';
+import { cloneDemo, cloneInput } from './lib/clone-config.mjs';
 import { fail, json, body, verifyOrigin } from './lib/http.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
@@ -171,7 +173,7 @@ export async function createApp(options = {}) {
       if (route === '/api/operations' && req.method === 'GET')
         return json(res, 200, { operations: operations.list() });
       const match = route.match(
-        /^\/api\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics)$/,
+        /^\/api\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/,
       );
       if (!match) throw fail(404, '接口不存在。');
       const [, id, action] = match;
@@ -214,7 +216,7 @@ export async function createApp(options = {}) {
       if (req.method !== 'POST') throw fail(405, '不支持的请求方式。');
       if (['logs', 'backups'].includes(action)) throw fail(405, '此接口只支持读取。');
       const input = await body(req);
-      const mutating = ['start', 'stop', 'restart', 'config', 'restore'].includes(action);
+      const mutating = ['start', 'stop', 'restart', 'config', 'restore', 'clone'].includes(action);
       let operation;
       if (mutating) {
         const key = req.headers['idempotency-key'] || randomBytes(16).toString('hex');
@@ -245,7 +247,9 @@ export async function createApp(options = {}) {
             'success',
             action === 'config' || action === 'restore'
               ? '配置已保存，已创建修改前备份'
-              : '容器操作已完成',
+              : action === 'clone'
+                ? `已创建独立副本 ${result.name}，需重新配置模型凭据`
+                : '容器操作已完成',
           );
           auditWarning = null;
         } catch {
@@ -304,6 +308,48 @@ export async function createApp(options = {}) {
           return await complete({});
         }
         const current = await config(c);
+        if (action === 'clone-preview' || action === 'clone') {
+          cloneInput(input);
+          const plan = demo ? null : await prepareClone(docker, c, current);
+          if (action === 'clone-preview')
+            return json(res, 200, {
+              ...(demo
+                ? {
+                    revision: current.revision,
+                    files: 0,
+                    bytes: 0,
+                    skipped: [],
+                    redacted: [],
+                    image: c.image,
+                  }
+                : cloneReport(plan)),
+              demo,
+            });
+          await record(c.name, action, 'pending', '复制配置与工作区已提交，排除模型凭据');
+          let result;
+          if (demo) {
+            if (input.revision !== current.revision) throw fail(409, '源配置已变化，请重新预览。');
+            result = cloneDemo(demoState, c, input, randomBytes(16).toString('hex'));
+          } else
+            result = await createClone(
+              docker,
+              plan,
+              input,
+              operation.id,
+              (next) =>
+                docker.exec(c.id, helper, {
+                  action: 'validate',
+                  configPath: c.configPath,
+                  revision: current.revision,
+                  config: next,
+                }),
+              () => {
+                submitted = true;
+              },
+            );
+          fleet.invalidate();
+          return await complete(result);
+        }
         if (action === 'diagnostics') {
           if (!demo)
             await docker.exec(id, helper, {
