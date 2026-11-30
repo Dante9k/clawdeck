@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.4
+
+- Add administrator-created local owner accounts with exact container assignments, password resets, disabling and self-service password changes.
+- Restrict owners to assigned instance status, logs and lifecycle controls; deny configuration, cloning, backups and user management on the server.
+- Persist salted scrypt hashes atomically; revoke sessions after account changes and record actors on mutations. Bind idempotent requests to the actor and account version.
+- Add account administration and owner preview to the offline demo, plus authorization/revocation regression tests and Linux Docker fixture coverage.
+
 ## 1.0.0-rc.3
 
 - Copy a managed instance into an independent sibling container and volume, pinning its image ID.

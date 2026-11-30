@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { RequestGate, mergeFields } from '../public/editor.js';
+import { accountUI } from '../public/accounts.js';
 import { webcrypto } from 'node:crypto';
+import { demoData } from '../lib/demo.mjs';
+import { scopedOverview } from '../lib/access.mjs';
 
 test('untouched fields preserve omitted API type, model shorthand and channel defaults', () => {
   const original = {
@@ -38,6 +41,7 @@ test('late config response cannot overwrite a newer loaded revision or unsaved d
     .replace('await boot();', '');
   const pending = [];
   const context = vm.createContext({
+    accountUI,
     RequestGate,
     mergeFields,
     structuredClone,
@@ -70,6 +74,7 @@ async function batchContext(overrides = {}) {
   const calls = [],
     notices = [];
   const context = vm.createContext({
+    accountUI,
     RequestGate,
     mergeFields,
     structuredClone,
@@ -121,4 +126,46 @@ test('request IDs work on an HTTP LAN origin without randomUUID', async () => {
     b = vm.runInContext('requestId()', f.context);
   assert.match(a, /^[a-f0-9]{32}$/);
   assert.notEqual(a, b);
+});
+
+test('owner dashboard and drawer render only status/log/lifecycle controls and escape user names', async () => {
+  const output = { innerHTML: '' };
+  const f = await batchContext({
+    document: {
+      addEventListener() {},
+      activeElement: {},
+      querySelector(selector) {
+        if (selector === '#app') return output;
+        if (selector === 'link[rel="icon"]') return { href: '/icon.svg' };
+        return null;
+      },
+    },
+  });
+  const user = {
+    id: 'test-owner',
+    username: 'operator',
+    displayName: '<script>fixture</script>',
+    role: 'owner',
+    instanceIds: ['atlas'],
+  };
+  f.context.ownerData = {
+    ...scopedOverview(user, demoData()),
+    user,
+    events: [],
+    operations: [],
+    updatedAt: new Date().toISOString(),
+  };
+  vm.runInContext('state.data=ownerData;render();', f.context);
+  assert.ok(output.innerHTML.includes('我的负责实例'));
+  assert.ok(output.innerHTML.includes('&lt;script&gt;fixture&lt;/script&gt;'));
+  for (const view of ['users', 'models', 'channels', 'settings', 'events'])
+    assert.ok(!output.innerHTML.includes(`data-view="${view}"`));
+  const drawer = vm.runInContext(
+    "state.tab='overview';drawerContent(state.data.instances[0])",
+    f.context,
+  );
+  for (const action of ['start', 'stop', 'restart'])
+    assert.ok(drawer.includes(`data-control="${action}"`));
+  assert.ok(!drawer.includes('data-action="clone"'));
+  assert.ok(!drawer.includes('data-action="diagnostics"'));
 });

@@ -1,3 +1,4 @@
+import { accountUI } from './accounts.js';
 import { RequestGate, mergeFields } from './editor.js';
 const configGate = new RequestGate();
 const $ = (selector) => document.querySelector(selector);
@@ -59,6 +60,35 @@ const state = {
   refreshing: false,
   error: null,
 };
+const isAdmin = () => state.data?.user?.role === 'admin';
+let authEpoch = 0;
+const resetView = () => {
+  authEpoch++;
+  state.refreshing = false;
+  state.view = 'overview';
+  state.drawer = null;
+  state.draft = null;
+  state.config = null;
+  state.logs = null;
+  state.revision = null;
+  state.dirty = false;
+  state.selected.clear();
+  state.users = [];
+  configGate.invalidate();
+  $('#overlay').innerHTML = '';
+  document.body.style.overflow = '';
+};
+const accounts = accountUI({
+  esc,
+  icon,
+  api,
+  post: (...args) => post(...args),
+  state,
+  refresh,
+  toast,
+  login,
+  resetView,
+});
 const viewNames = {
   overview: '服务器总览',
   instances: '龙虾实例',
@@ -66,6 +96,7 @@ const viewNames = {
   channels: '消息渠道',
   events: '操作记录',
   settings: '服务器设置',
+  users: '用户管理',
 };
 const channelName = {
   feishu: '飞书',
@@ -114,13 +145,14 @@ function toast(text) {
   window.toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 5000);
 }
 async function api(url, options = {}) {
+  const epoch = authEpoch;
   const response = await fetch('/api' + url, {
     ...options,
     headers: { 'Content-Type': 'application/json', 'X-Clawdeck-Request': '1', ...options.headers },
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && !url.includes('login')) login();
+    if (response.status === 401 && !url.includes('login') && epoch === authEpoch) login();
     throw Object.assign(new Error(data.error || '请求失败，请稍后重试。'), {
       status: response.status,
       result: data,
@@ -141,28 +173,46 @@ const post = (url, body = {}) =>
     body: JSON.stringify(body),
   });
 function login() {
+  resetView();
+  document.querySelectorAll('.modal-backdrop').forEach((m) => m.remove());
   state.data = null;
   $('#overlay').innerHTML = '';
   $('#app').innerHTML =
-    `<main class="login-shell"><form class="login-card" id="login-form"><img src="${esc(document.querySelector('link[rel="icon"]').href)}" alt="ClawDeck"><h1>欢迎回到 ClawDeck</h1><p>企业 OpenClaw 统一管理 · 单机试点版。</p><label class="field"><span>管理密码</span><input name="password" type="password" autocomplete="current-password" required autofocus></label><button class="button primary" type="submit">登录控制台 ${icon('arrow')}</button><div class="login-error" role="alert"></div></form></main>`;
+    `<main class="login-shell"><form class="login-card" id="login-form"><img src="${esc(document.querySelector('link[rel="icon"]').href)}" alt="ClawDeck"><h1>欢迎回到 ClawDeck</h1><p>企业 OpenClaw 统一管理 · 单机试点版。</p><label class="field"><span>用户名</span><input name="username" autocomplete="username" value="admin" required maxlength="32" autofocus></label><label class="field"><span>密码</span><input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button class="button primary" type="submit">登录控制台 ${icon('arrow')}</button><div class="login-error" role="alert"></div></form></main>`;
 }
 async function refresh(manual = false) {
   if (state.refreshing) return;
   state.refreshing = true;
+  const epoch = authEpoch;
   try {
-    state.data = await api('/overview');
+    const data = await api('/overview');
+    if (epoch !== authEpoch) return;
+    state.data = data;
+    if (isAdmin() && state.view === 'users') {
+      const result = await api('/users');
+      if (epoch !== authEpoch) return;
+      state.users = result.users;
+    }
+    if (!isAdmin() && !['overview', 'instances'].includes(state.view)) state.view = 'overview';
     state.error = null;
     state.demo = state.data.demo;
     const ids = new Set(state.data.instances.map((c) => c.id));
     for (const id of state.selected) if (!ids.has(id)) state.selected.delete(id);
+    if (state.drawer && !ids.has(state.drawer)) {
+      state.drawer = null;
+      state.logs = null;
+      $('#overlay').innerHTML = '';
+      document.body.style.overflow = '';
+    }
     render();
     if (manual) toast('实例状态已刷新');
   } catch (error) {
+    if (epoch !== authEpoch) return;
     state.error = error.message;
     if (state.data) render();
     else if ($('#login-form') === null) renderFailure(error.message);
   } finally {
-    state.refreshing = false;
+    if (epoch === authEpoch) state.refreshing = false;
   }
 }
 function renderFailure(message) {
@@ -184,14 +234,16 @@ function render() {
       ['models', 'chip', '模型与密钥'],
       ['channels', 'channel', '消息渠道'],
       ['events', 'clock', '操作记录'],
+      ['users', 'shield', '用户管理'],
     ]
+      .filter(([key]) => isAdmin() || ['overview', 'instances'].includes(key))
       .map(
         ([key, symbol, name]) =>
           `<button data-view="${key}" aria-label="${name}" title="${name}" class="${state.view === key ? 'active' : ''}">${icon(symbol)}<span>${name}</span>${key === 'instances' ? `<span class="count">${instances.length}</span>` : ''}</button>`,
       )
       .join(
         '',
-      )}</nav><div class="sidebar-bottom"><nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav><div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">AD</div><div>Administrator<small>服务器管理员</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button></div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: '集中管理所有 OpenClaw 容器与独立配置。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.3')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
+      )}</nav><div class="sidebar-bottom">${isAdmin() ? `<nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav>` : `<nav class="nav"><button data-action="${state.demo ? 'return-admin' : 'my-password'}">${icon('key')}<span>${state.demo ? '返回管理员演示' : '修改我的密码'}</span></button></nav>`}<div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">${isAdmin() ? 'AD' : 'OP'}</div><div>${esc(state.data.user.displayName)}<small>${isAdmin() ? '服务器管理员' : '实例负责人'}</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}${isAdmin() ? `<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button>` : ''}</div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS', users: 'PEOPLE & ACCESS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: isAdmin() ? '集中管理所有 OpenClaw 容器与独立配置。' : '查看负责实例的状态、日志，并执行启停与重启。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。', users: '由管理员创建负责人，按实例分配运行管理权限。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${!isAdmin() || state.view === 'users' ? '' : ['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.4')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
   if (focus && $('#search')) {
     $('#search').focus();
     $('#search').setSelectionRange(focus.start, focus.end);
@@ -211,9 +263,12 @@ function page() {
       return `<section class="panel"><h3>执行结果 · 最近 100 项</h3>${operationsMarkup()}</section><section class="panel"><h3>审计记录</h3>${eventsMarkup(state.data.events)}</section>`;
     case 'settings':
       return settings();
+    case 'users':
+      return accounts.markup();
   }
 }
 function overview() {
+  if (!isAdmin()) return ownerOverview();
   const { instances, server } = state.data;
   const running = instances.filter((c) => c.state === 'running').length;
   const attention = instances.filter(issue).length;
@@ -255,17 +310,17 @@ function instanceSection() {
     )
     .join(
       '',
-    )}</div><label class="search">${icon('search')}<input id="search" placeholder="搜索名称、模型或容器…" aria-label="搜索实例" value="${esc(state.query)}"><kbd>⌘ K</kbd></label></div>${state.selected.size ? `<div class="bulkbar"><span>已选 ${state.selected.size} 个实例</span><button class="button small" data-bulk="start">${icon('play')}启动</button><button class="button small" data-bulk="restart">${icon('refresh')}重启</button><button class="button small danger" data-bulk="stop">${icon('stop')}停止</button><button class="button small" data-action="batch-model">统一默认模型</button></div>` : ''}<div class="instances">${filtered.map((c) => card(c, all.indexOf(c))).join('') || '<div class="empty wide">没有符合条件的龙虾实例。<br>调整筛选条件，或通过「接入龙虾」查看发现规则。</div>'}</div></section>`;
+    )}</div><label class="search">${icon('search')}<input id="search" placeholder="搜索名称、模型或容器…" aria-label="搜索实例" value="${esc(state.query)}"><kbd>⌘ K</kbd></label></div>${state.selected.size ? `<div class="bulkbar"><span>已选 ${state.selected.size} 个实例</span><button class="button small" data-bulk="start">${icon('play')}启动</button><button class="button small" data-bulk="restart">${icon('refresh')}重启</button><button class="button small danger" data-bulk="stop">${icon('stop')}停止</button>${isAdmin() ? '<button class="button small" data-action="batch-model">统一默认模型</button>' : ''}</div>` : ''}<div class="instances">${filtered.map((c) => card(c, all.indexOf(c))).join('') || (isAdmin() ? '<div class="empty wide">没有符合条件的龙虾实例。<br>调整筛选条件，或通过「接入龙虾」查看发现规则。</div>' : '<div class="empty wide">暂无符合条件的负责实例。<br>可调整筛选条件，或联系管理员分配实例。</div>')}</div></section>`;
 }
 function card(c, i) {
-  return `<article class="instance ${state.selected.has(c.id) ? 'selected' : ''}"><input class="card-select" type="checkbox" aria-label="选择 ${esc(c.name)}" data-select="${esc(c.id)}" ${state.selected.has(c.id) ? 'checked' : ''}><div class="instance-head"><div class="claw-avatar a${i % 6}">${icon('lobster')}</div><div style="min-width:0"><div class="name" title="${esc(c.name)}">${esc(c.name)}</div><div class="sub mono">${esc(c.container)}</div></div>${status(c)}</div><div class="desc">${c.writable === false ? '<span class="badge gray">待接入 · 只读</span> ' : ''}${esc(c.description)}</div><div class="model-line">${icon('chip')}<span class="model" title="${esc(c.model || '尚未读取配置')}">${esc(c.model || '尚未读取配置')}</span></div><div class="model-line">${icon('channel')}${(c.channels || []).map((key) => `<span class="channel-chip">${esc(channelName[key] || key)}</span>`).join('') || '<span class="muted">配置读取后显示渠道</span>'}</div><div class="resource-row"><div><div class="resource-title"><span title="单核占满为 100%">CPU</span><strong>${percent(c.cpu)}</strong></div><div class="resource-track"><i style="width:${Math.min(c.cpu || 0, 100)}%"></i></div></div><div><div class="resource-title"><span>内存</span><strong>${bytes(c.memory)}</strong></div><div class="resource-track memory"><i style="width:${Math.min(((c.memory || 0) / Math.max(c.memoryLimit, 1)) * 100, 100)}%"></i></div></div></div><div class="instance-footer"><span>${icon('clock')}${uptime(c)}</span><div class="actions"><button class="text-button" data-open="${esc(c.id)}" data-tab="logs">日志</button><button class="text-button" data-open="${esc(c.id)}" data-tab="overview">管理 ${icon('arrow')}</button></div></div></article>`;
+  return `<article class="instance ${state.selected.has(c.id) ? 'selected' : ''}"><input class="card-select" type="checkbox" aria-label="选择 ${esc(c.name)}" data-select="${esc(c.id)}" ${state.selected.has(c.id) ? 'checked' : ''}><div class="instance-head"><div class="claw-avatar a${i % 6}">${icon('lobster')}</div><div style="min-width:0"><div class="name" title="${esc(c.name)}">${esc(c.name)}</div><div class="sub mono">${esc(c.container)}</div></div>${status(c)}</div><div class="desc">${c.writable === false ? '<span class="badge gray">待接入 · 只读</span> ' : ''}${esc(c.description)}</div>${isAdmin() ? `<div class="model-line">${icon('chip')}<span class="model" title="${esc(c.model || '尚未读取配置')}">${esc(c.model || '尚未读取配置')}</span></div><div class="model-line">${icon('channel')}${(c.channels || []).map((key) => `<span class="channel-chip">${esc(channelName[key] || key)}</span>`).join('') || '<span class="muted">配置读取后显示渠道</span>'}</div>` : '<p class="muted">已分配 · 运行管理权限</p>'}<div class="resource-row"><div><div class="resource-title"><span title="单核占满为 100%">CPU</span><strong>${percent(c.cpu)}</strong></div><div class="resource-track"><i style="width:${Math.min(c.cpu || 0, 100)}%"></i></div></div><div><div class="resource-title"><span>内存</span><strong>${bytes(c.memory)}</strong></div><div class="resource-track memory"><i style="width:${Math.min(((c.memory || 0) / Math.max(c.memoryLimit, 1)) * 100, 100)}%"></i></div></div></div><div class="instance-footer"><span>${icon('clock')}${uptime(c)}</span><div class="actions"><button class="text-button" data-open="${esc(c.id)}" data-tab="logs">日志</button><button class="text-button" data-open="${esc(c.id)}" data-tab="overview">管理 ${icon('arrow')}</button></div></div></article>`;
 }
 function eventsMarkup(events) {
   return events.length
     ? events
         .map(
           (e) =>
-            `<div class="event"><span class="event-symbol ${esc(e.result)}">${icon(e.result === 'warning' || e.result === 'error' ? 'alert' : e.action === 'config' ? 'settings' : e.action === 'stop' ? 'stop' : e.result === 'pending' ? 'clock' : 'check')}</span><div class="event-content"><strong>${esc(e.name)}</strong><br>${esc(e.message)}${e.result === 'pending' ? ' · 请求记录' : ''}</div><time title="${esc(e.time)}">${since(e.time)}</time></div>`,
+            `<div class="event"><span class="event-symbol ${esc(e.result)}">${icon(e.result === 'warning' || e.result === 'error' ? 'alert' : e.action === 'config' ? 'settings' : e.action === 'stop' ? 'stop' : e.result === 'pending' ? 'clock' : 'check')}</span><div class="event-content"><strong>${esc(e.name)}</strong><br>${esc(e.message)}${e.actor ? ' · ' + esc(e.actor) : ''}${e.result === 'pending' ? ' · 请求记录' : ''}</div><time title="${esc(e.time)}">${since(e.time)}</time></div>`,
         )
         .join('')
     : '<div class="empty">暂无操作记录。后续管理操作会记录在这里。</div>';
@@ -289,6 +344,7 @@ function settings() {
     )}</section><section class="panel"><h3>实例发现</h3><p>自动识别名称或镜像包含 openclaw、clawdbot、moltbot 的容器。自动发现的实例仅展示状态；添加 io.clawdeck.managed: "true" 后才允许配置管理与容器控制。</p><p>通过 <code>io.clawdeck.name</code> 设置显示名称，通过 <code>io.clawdeck.url</code> 设置可访问的后台地址。</p><button class="button" data-action="help">${icon('log')}查看 Compose 接入示例</button></section><section class="panel wide"><h3>配置管理范围</h3><p>管理默认模型、模型提供商与渠道配置。其他 OpenClaw 配置保留原样。写入使用当前实例的原生配置校验器，自动创建修改前备份，并检测配置版本冲突。停止中的容器需要启动后才能编辑。</p><p>环境变量、OAuth 登录和外部 SecretRef 的实际凭据需要在原部署环境中管理。API Key 表单写入该实例的 OpenClaw 提供商配置；不会修改 Docker Compose 的环境变量。</p></section></div>`;
 }
 async function openDrawer(id, tab = 'overview') {
+  if (!isAdmin() && !['overview', 'logs'].includes(tab)) return;
   if (state.busy) return;
   configGate.invalidate();
   state.backups = null;
@@ -325,6 +381,7 @@ function drawDrawer() {
       ['backups', '备份恢复'],
       ['logs', '运行日志'],
     ]
+      .filter(([key]) => isAdmin() || ['overview', 'logs'].includes(key))
       .map(
         ([key, name]) =>
           `<button data-drawer-tab="${key}" class="${state.tab === key ? 'active' : ''}">${name}</button>`,
@@ -341,6 +398,7 @@ function drawDrawer() {
     document.querySelectorAll('.drawer [data-control]').forEach((el) => (el.disabled = true));
 }
 function drawerContent(c) {
+  if (!isAdmin() && state.tab === 'overview') return ownerDetails(c);
   if (state.tab === 'backups') return backupsMarkup();
   if (c.writable === false && state.tab !== 'logs')
     return '<div class="notice">此实例仅自动发现。添加 io.clawdeck.managed: true 并重新应用 Compose 后可管理。</div><button class="button" data-action="help">查看接入步骤</button>';
@@ -385,6 +443,7 @@ function drawerContent(c) {
   return channelsForm();
 }
 function drawerFooter(c) {
+  if (!isAdmin()) return '<span>负责人权限 · 仅状态、日志、启动、停止与重启</span>';
   if (['model', 'channels', 'json'].includes(state.tab) && state.draft)
     return `<span>${state.busy ? '正在校验并处理…' : state.dirty ? '有未保存的修改' : '保存前校验 · 自动备份'}</span><div class="actions"><button class="button" data-action="validate" ${state.busy ? 'disabled' : ''}>校验配置</button><button class="button primary" data-action="save" ${state.busy ? 'disabled' : ''}>${icon('check')}预览并保存</button></div>`;
   return `<span>${state.demo ? '演示实例 · 不会操作真实服务器' : '配置仅作用于当前容器'}</span>${c.url ? `<a class="button" target="_blank" rel="noopener noreferrer" href="${esc(c.url)}">打开 OpenClaw ${icon('external')}</a>` : '<span>后台入口可通过 Docker label 配置</span>'}`;
@@ -739,13 +798,23 @@ document.addEventListener('click', async (event) => {
   const button = event.target.closest('button,a');
   if (!button || button.disabled) return;
   const d = button.dataset;
+  if (d.editUser) {
+    accounts.edit(d.editUser);
+    return;
+  }
+  if (d.previewUser) {
+    await accounts.preview(d.previewUser);
+    return;
+  }
   if (d.view) {
+    if (!isAdmin() && !['overview', 'instances'].includes(d.view)) return;
     state.view = d.view;
     state.query = '';
     state.filter = 'all';
     state.selected.clear();
     location.hash = d.view;
-    render();
+    if (d.view === 'users') await refresh();
+    else render();
     return;
   }
   if (button.matches('.brand')) {
@@ -799,6 +868,15 @@ document.addEventListener('click', async (event) => {
     return;
   }
   switch (d.action) {
+    case 'create-user':
+      if (isAdmin()) accounts.edit();
+      break;
+    case 'return-admin':
+      await accounts.preview('admin');
+      break;
+    case 'my-password':
+      accounts.password();
+      break;
     case 'clone':
       cloneInstance();
       break;
@@ -910,7 +988,11 @@ document.addEventListener('submit', async (event) => {
   const button = event.target.querySelector('button');
   button.disabled = true;
   try {
-    await post('/login', { password: new FormData(event.target).get('password') });
+    await post('/login', {
+      username: new FormData(event.target).get('username'),
+      password: new FormData(event.target).get('password'),
+    });
+    resetView();
     await refresh();
     if (state.drawer) drawDrawer();
   } catch (error) {
@@ -1175,3 +1257,11 @@ async function batchModel() {
 }
 
 await boot();
+
+function ownerOverview() {
+  const list = state.data.instances;
+  return `<section class="panel"><span class="badge good">实例负责人</span><h2>我的负责实例</h2><p>共分配 ${list.length} 个实例，${list.filter((c) => c.state === 'running').length} 个运行中。可查看状态、日志并执行启动、停止、重启。其他操作请联系管理员。</p></section>${instanceSection()}`;
+}
+function ownerDetails(c) {
+  return `<section class="form-section"><h3>实例状态</h3><div class="details-row"><span>容器</span><strong>${esc(c.container)}</strong></div><div class="details-row"><span>健康状态</span><strong>${esc(c.health)}</strong></div><div class="details-row"><span>CPU</span><strong>${percent(c.cpu)}</strong></div><div class="details-row"><span>内存</span><strong>${bytes(c.memory)}</strong></div></section><section class="form-section"><h3>容器控制</h3><p>停止或重启可能中断正在进行的任务。</p><div class="actions"><button class="button" data-control="start" ${c.state === 'running' || c.writable === false ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('stop')}停止</button></div></section>`;
+}

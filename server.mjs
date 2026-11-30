@@ -2,8 +2,9 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { randomBytes } from 'node:crypto';
+import { Users, administrator, publicUser, ownerInput } from './lib/users.mjs';
+import { requireAdmin, authorizeInstance, scopedOverview } from './lib/access.mjs';
 import { Docker, demux, managed } from './lib/docker.mjs';
 import { redact, revision, editable, applyEditable, scrubLogs, configDiff } from './lib/config.mjs';
 import { demoData } from './lib/demo.mjs';
@@ -15,15 +16,12 @@ import { cloneDemo, cloneInput } from './lib/clone-config.mjs';
 import { fail, json, body, verifyOrigin } from './lib/http.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
-const derivePassword = promisify(scryptCallback);
 const validId = (id) => /^[a-zA-Z0-9_-]{1,64}$/.test(id);
 export async function createApp(options = {}) {
   const demo = options.demo ?? false;
   const password = options.password ?? process.env.PANEL_PASSWORD;
   if (!demo && (!password || password.length < 16))
     throw new Error('请设置至少 16 位 PANEL_PASSWORD；演示请显式使用 --demo。');
-  const passwordSalt = randomBytes(16);
-  const passwordHash = password ? await derivePassword(password, passwordSalt, 32) : null;
   const docker = options.docker || new Docker();
   const demoState = demoData();
   const helper = await readFile(path.join(root, 'lib/container-helper.cjs'), 'utf8');
@@ -32,13 +30,14 @@ export async function createApp(options = {}) {
     locks = new Set(),
     summaries = new Map();
   const auditDir = options.auditDir || process.env.DATA_DIR || path.join(root, 'data');
+  const users = new Users(demo ? null : auditDir);
+  await users.init(password);
   const operations = new Operations(demo ? null : path.join(auditDir, 'operations'));
   await operations.init();
   const demoBackups = new Map();
   let auditWarning = null;
   const audit = new AuditLog(demo ? null : auditDir, demo ? demoState.events : []);
   await audit.init();
-  const record = (...args) => audit.record(...args);
   const fleet = createFleet({ demo, demoState, docker, summaries });
   const list = fleet.list;
   async function instance(id) {
@@ -95,6 +94,7 @@ export async function createApp(options = {}) {
           '/': 'index.html',
           '/app.js': 'app.js',
           '/editor.js': 'editor.js',
+          '/accounts.js': 'accounts.js',
           '/styles.css': 'styles.css',
           '/icon.svg': 'icon.svg',
         };
@@ -118,37 +118,48 @@ export async function createApp(options = {}) {
         .map((v) => v.trim())
         .find((v) => v.startsWith('clawdeck_session='))
         ?.split('=')[1];
-      for (const [key, expires] of sessions) if (expires < Date.now()) sessions.delete(key);
-      const authenticated = demo || !!(sid && sessions.has(sid));
-      if (route === '/api/session' && req.method === 'GET')
-        return json(res, 200, { authenticated, demo });
-      if (route === '/api/login' && req.method === 'POST') {
-        const input = await body(req);
+      for (const [key, session] of sessions) if (session.expires < Date.now()) sessions.delete(key);
+      const activeUser = () => {
+        if (demo && !sid) return administrator;
+        const session = sessions.get(sid);
+        const user = session && users.get(session.userId);
+        return user?.enabled && user.version === session.version ? publicUser(user) : null;
+      };
+      const user = activeUser();
+      const authenticated = !!user;
+      const actor = user && { actorId: user.id, actor: user.username, role: user.role };
+      const issueSession = (identity) => {
+        if (sessions.size >= 1000) sessions.delete(sessions.keys().next().value);
+        const token = randomBytes(32).toString('hex');
+        sessions.set(token, {
+          userId: identity.id,
+          version: identity.version,
+          expires: Date.now() + 8 * 3600e3,
+        });
+        return {
+          'Set-Cookie': `clawdeck_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.COOKIE_SECURE === 'true' ? '; Secure' : ''}`,
+        };
+      };
+      const limitLogin = () => {
         const ip = req.socket.remoteAddress;
         for (const [key, entry] of attempts)
           if (Date.now() - entry.at > 60000) attempts.delete(key);
+        if (!attempts.has(ip) && attempts.size >= 10000) throw fail(429, '登录繁忙，请稍后重试。');
         const attempt = attempts.get(ip) || { at: Date.now(), count: 0 };
         attempt.count++;
         attempts.set(ip, attempt);
         if (attempt.count > 8) throw fail(429, '尝试次数过多，请一分钟后重试。');
-        if (
-          typeof input.password !== 'string' ||
-          !passwordHash ||
-          !timingSafeEqual(await derivePassword(input.password, passwordSalt, 32), passwordHash)
-        )
-          throw fail(401, '管理密码不正确。');
-        if (sessions.size >= 1000) sessions.delete(sessions.keys().next().value);
-        const token = randomBytes(32).toString('hex');
-        sessions.set(token, Date.now() + 8 * 3600e3);
-        attempts.delete(ip);
-        return json(
-          res,
-          200,
-          { ok: true },
-          {
-            'Set-Cookie': `clawdeck_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.COOKIE_SECURE === 'true' ? '; Secure' : ''}`,
-          },
-        );
+      };
+      if (route === '/api/session' && req.method === 'GET')
+        return json(res, 200, { authenticated, demo, user });
+      if (route === '/api/login' && req.method === 'POST') {
+        const input = await body(req);
+        limitLogin();
+        const identity = await users.authenticate(input.username ?? 'admin', input.password);
+        if (!identity) throw fail(401, '用户名或密码不正确。');
+        sessions.delete(sid);
+        attempts.delete(req.socket.remoteAddress);
+        return json(res, 200, { ok: true, user: identity }, issueSession(identity));
       }
       if (!authenticated) throw fail(401, '请先登录。');
       if (route === '/api/logout' && req.method === 'POST') {
@@ -160,24 +171,98 @@ export async function createApp(options = {}) {
           { 'Set-Cookie': 'clawdeck_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' },
         );
       }
-      if (route === '/api/overview' && req.method === 'GET')
+      if (route === '/api/me/password' && req.method === 'POST') {
+        if (user.role === 'admin')
+          throw fail(403, '管理员密码请通过 PANEL_PASSWORD 更新并重建面板容器。');
+        const input = await body(req);
+        limitLogin();
+        const verified = await users.authenticate(user.username, input.currentPassword);
+        if (!verified) throw fail(403, '当前密码不正确或账号已变化。');
+        if (verified.version !== user.version) throw fail(401, '会话已失效，请重新登录。');
+        await users.changePassword(user.id, user.version, input.password);
+        await audit
+          .record(user.username, 'password-change', 'success', '负责人修改了自己的密码', actor)
+          .catch(() => {
+            auditWarning = '账号已修改，但审计写入失败。';
+          });
+        sessions.delete(sid);
+        return json(res, 200, { ok: true });
+      }
+      if (route === '/api/demo/identity' && req.method === 'POST' && demo) {
+        const input = await body(req);
+        const identity = users.get(input.userId);
+        if (!identity?.enabled) throw fail(404, '演示账号不可用。');
+        sessions.delete(sid);
+        return json(res, 200, { ok: true }, issueSession(identity));
+      }
+      const userRoute = route.match(/^\/api\/users(?:\/([a-f0-9]{32}))?$/);
+      if (userRoute) {
+        requireAdmin(user);
+        if (req.method === 'GET' && !userRoute[1]) return json(res, 200, { users: users.list() });
+        if (req.method !== 'POST') throw fail(405, '不支持的请求方式。');
+        const input = await body(req);
+        const fields = ownerInput(input);
+        // Accept canonical IDs only; names and abbreviated Docker IDs must never bind permissions.
+        const available = new Set(
+          (await list()).instances.filter((c) => c.writable).map((c) => c.id),
+        );
+        if (fields.instanceIds.some((id) => !available.has(id)))
+          throw fail(400, '只能分配已接入的完整实例 ID；请刷新并移除已失效的分配。');
+        await audit.record(
+          fields.username,
+          'user-save',
+          'pending',
+          '管理员提交负责人账号变更',
+          actor,
+        );
+        const saved = await users.save(input, userRoute[1]);
+        let warning;
+        try {
+          await audit.record(
+            saved.username,
+            'user-save',
+            'success',
+            `${userRoute[1] ? '更新' : '创建'}负责人账号；${saved.enabled ? '启用' : '停用'}；分配 ${saved.instanceIds.length} 个实例`,
+            { ...actor, targetUserId: saved.id },
+          );
+        } catch {
+          warning = auditWarning = '账号已保存，但审计写入失败。';
+        }
+        return json(res, userRoute[1] ? 200 : 201, { user: saved, warning });
+      }
+      if (route === '/api/overview' && req.method === 'GET') {
+        const data = await list();
+        if (!activeUser()) throw fail(401, '会话已失效，请重新登录。');
         return json(res, 200, {
-          ...(await list()),
+          ...scopedOverview(user, data),
           demo,
           version,
-          auditWarning,
-          operations: operations.list(),
+          user,
+          auditWarning: user.role === 'admin' ? auditWarning : null,
+          operations: user.role === 'admin' ? operations.list() : [],
           updatedAt: new Date().toISOString(),
-          events: audit.events,
+          events: user.role === 'admin' ? audit.events : [],
         });
-      if (route === '/api/operations' && req.method === 'GET')
+      }
+      if (route === '/api/operations' && req.method === 'GET') {
+        requireAdmin(user);
         return json(res, 200, { operations: operations.list() });
+      }
       const match = route.match(
         /^\/api\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/,
       );
       if (!match) throw fail(404, '接口不存在。');
       const [, id, action] = match;
+      authorizeInstance(user, id, action);
       const c = await instance(id);
+      const authorize = () => {
+        const identity = activeUser();
+        if (!identity) throw fail(401, '会话已失效，请重新登录。');
+        authorizeInstance(identity, c.id, action);
+      };
+      authorize();
+      const attribution = { ...actor, instanceId: c.id };
+      const record = (...args) => audit.record(...args, attribution);
       if (!demo && !c.writable && action !== 'logs')
         throw fail(
           403,
@@ -195,6 +280,7 @@ export async function createApp(options = {}) {
               ),
               true,
             ).stdout;
+        authorize();
         return json(res, 200, { text: scrubLogs(text), demo });
       }
       if (action === 'config' && req.method === 'GET') {
@@ -216,12 +302,19 @@ export async function createApp(options = {}) {
       if (req.method !== 'POST') throw fail(405, '不支持的请求方式。');
       if (['logs', 'backups'].includes(action)) throw fail(405, '此接口只支持读取。');
       const input = await body(req);
+      authorize();
       const mutating = ['start', 'stop', 'restart', 'config', 'restore', 'clone'].includes(action);
       let operation;
       if (mutating) {
         const key = req.headers['idempotency-key'] || randomBytes(16).toString('hex');
         if (!/^[a-zA-Z0-9_-]{16,80}$/.test(key)) throw fail(400, '无效操作编号。');
-        const started = await operations.begin(key, revision({ route, input }), c.name, action);
+        const started = await operations.begin(
+          key,
+          revision({ route, input, actorId: user.id, actorVersion: user.version }),
+          c.name,
+          action,
+          attribution,
+        );
         if (started.previous) {
           const previous = started.previous;
           if (previous.response)
@@ -286,6 +379,7 @@ export async function createApp(options = {}) {
       try {
         if (['start', 'stop', 'restart'].includes(action)) {
           await record(c.name, action, 'pending', '操作已提交');
+          authorize();
           submitted = true;
           if (demo) {
             c.state = action === 'stop' ? 'exited' : 'running';

@@ -15,7 +15,7 @@ This roadmap describes priorities, not delivery dates or capabilities already av
 - Single-host discovery, lifecycle operations, Docker health, resources and recent logs / 单机实例发现、启停、健康状态、资源和日志。
 - Per-instance models, providers, API keys and channels / 按实例管理模型、提供商、密钥与渠道。
 - Masked change previews, native validation, backups and editable-scope recovery / 脱敏差异预览、原生校验、备份与可编辑范围恢复。
-- Shared administrator login and durable operation results / 共享管理员登录与持久操作结果记录。These records do not identify individual users / 当前记录不支持个人身份归因。
+- Local admin/owner accounts, per-instance assignment and account-attributed operations / 本地管理员与负责人账号、实例分配与执行账号记录。Owners have status/log/lifecycle access only; the admin identity remains shared / 负责人仅有状态、日志、启停权限；admin 仍为共享身份。
 
 ## Phase 1: validate enterprise pilots / 第一阶段：验证企业试点
 
@@ -30,12 +30,12 @@ This roadmap describes priorities, not delivery dates or capabilities already av
 
 **Planned; not implemented / 规划中，尚未实现。**
 
-- Individual identities, organization membership, RBAC and enterprise SSO.
+- Organization membership, configurable roles and enterprise SSO beyond the current local admin/owner roles.
 - Per-user audit records, searchable history and export with integrity and retention requirements.
 - Approval workflows for sensitive configuration and bulk operations.
 - Encrypted credential storage, secret access boundaries, key rotation and recovery procedures.
 
-建设独立身份、企业 SSO、角色权限、按用户归因的审计、敏感变更审批和加密凭据管理。身份、密钥与审计需要一起设计；仅加一个角色字段不能形成企业权限边界。
+在现有本地账号、固定角色和账号记录基础上，建设企业 SSO、自定义角色、组织成员管理、防篡改审计、敏感变更审批和加密凭据管理。身份、密钥与审计需要一起设计；仅加一个角色字段不能形成企业权限边界。
 
 ## Phase 3: multi-server operations and policy / 第三阶段：多服务器与策略管理
 

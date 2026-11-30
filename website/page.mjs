@@ -42,7 +42,7 @@ const translations = {
       [
         '03',
         'Make changes traceable.',
-        'Review a masked diff, run the native validator and save with a backup. Operation records distinguish success, failure and unknown outcomes. The current shared-admin edition does not attribute actions to individual people.',
+        'Review a masked diff, run the native validator and save with a backup. Operation records distinguish success, failure and unknown outcomes. New operations record the acting account. Admins can delegate status, logs and lifecycle controls to assigned owners.',
       ],
     ],
     flowEyebrow: 'DESIGNED FOR REAL OPERATIONS',
@@ -83,7 +83,7 @@ const translations = {
     boundariesTitle: 'A clear boundary of trust.',
     boundaries:
       'ClawDeck is for trusted administrators on one server. Docker socket access grants host-level power. Keep the console on localhost, a private network or behind authenticated HTTPS. It is not a multi-tenant service.',
-    stage: 'Single-host pilot · 1.0.0-rc.3',
+    stage: 'Single-host pilot · 1.0.0-rc.4',
     stageText:
       'The dashboard interface is currently Chinese. This website and the setup guide are bilingual. Real OpenClaw image compatibility is verified by the deployer; the demo does not test Docker or upstream providers.',
     enterpriseEyebrow: 'PRODUCT DIRECTION, WITH CLEAR DELIVERY STATUS',
@@ -93,12 +93,12 @@ const translations = {
       'Copy model settings, workspace text and Markdown memory into independent containers; configure fresh model credentials',
       'Single-host fleet operations and configuration management',
       'Masked diffs, native validation, backups and recovery',
-      'Shared administrator login and operation result records',
+      'Admin-created owner accounts, assigned instance controls and account-attributed operation records',
     ],
     plannedTitle: 'Enterprise roadmap · not yet available',
     planned: [
-      'Individual identities, RBAC, SSO and approval workflows',
-      'Encrypted credential storage, rotation and per-user audit trails',
+      'Custom roles, enterprise SSO and approval workflows',
+      'Encrypted credential storage, rotation and tamper-resistant audit trails',
       'Multi-server management, policies, alerts and audit export',
     ],
     enterpriseNote:
@@ -151,7 +151,7 @@ const translations = {
       [
         '03',
         '变更有记录，恢复有依据。',
-        '修改前确认差异并执行原生校验，保存前创建备份。记录成功、失败与未知结果。当前共享管理员版本不提供个人身份归因审计。',
+        '修改前确认差异并执行原生校验，保存前创建备份。记录成功、失败与未知结果。新增操作记录执行账号，管理员可创建负责人并按实例分配状态、日志和启停权限。',
       ],
     ],
     flowEyebrow: '为真实的日常管理设计',
@@ -188,7 +188,7 @@ const translations = {
     boundariesTitle: '明确的权限边界。',
     boundaries:
       'ClawDeck 面向单台服务器上的可信管理员。Docker socket 具有宿主机级权限，请使用本机访问、私有网络或带认证的 HTTPS 代理。它不提供多租户隔离。',
-    stage: '单机试点版 · 1.0.0-rc.3',
+    stage: '单机试点版 · 1.0.0-rc.4',
     stageText:
       '控制台当前为中文界面，官网与部署指南提供中英双语。真实 OpenClaw 镜像兼容性由部署方验收；演示不会测试 Docker 或上游服务。',
     enterpriseEyebrow: '明确产品方向，也明确交付状态',
@@ -198,12 +198,12 @@ const translations = {
       '复制模型设置、工作区文本与 Markdown 记忆，独立容器与存储，模型凭据重新配置',
       '单台服务器的实例运维与模型、渠道配置管理',
       '密钥遮罩、变更预览、原生校验与备份恢复',
-      '共享管理员登录、操作记录与执行结果追踪',
+      '管理员创建负责人、分配实例运行权限、记录执行账号',
     ],
     plannedTitle: '企业能力规划 · 尚未提供',
     planned: [
-      '独立用户身份、RBAC、SSO 与变更审批',
-      '加密凭据存储、密钥轮换与个人操作审计',
+      '自定义角色、企业 SSO 与变更审批',
+      '加密凭据存储、密钥轮换与防篡改审计',
       '多服务器纳管、策略管理、告警与审计导出',
     ],
     enterpriseNote:

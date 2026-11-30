@@ -4,18 +4,18 @@
 
 ClawDeck is an open-source OpenClaw management platform for enterprise IT operations and AI platform teams. Centralize instance operations, model/provider configuration and channels, with change review, backup recovery and operation records on your own infrastructure.
 
-The current release candidate is a **single-host pilot edition** for trusted administrators. Enterprise identity, RBAC/SSO, approval workflows, encrypted credential storage and multi-server management are planned, not delivered. See the [enterprise roadmap](docs/ROADMAP.md).
+The current release candidate is a **single-host pilot edition** for trusted administrators. Local administrator and owner accounts are available. Custom roles, enterprise SSO, approval workflows, encrypted credential storage and multi-server management remain planned. See the [enterprise roadmap](docs/ROADMAP.md).
 
 [Website](https://clawdeck.jupyter-community.chatgpt.site/) · [Interactive demo](https://clawdeck.jupyter-community.chatgpt.site/demo.html) · [Quick start](docs/GETTING_STARTED.md) · [简体中文](README.zh-CN.md)
 
 [![Release checks](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-476c51.svg)](LICENSE)
 
-> **1.0.0-rc.3 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
+> **1.0.0-rc.4 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
 
 ## Why ClawDeck?
 
-Enterprise teams need a consistent way to operate OpenClaw instances, review configuration changes and recover from mistakes. ClawDeck brings those tasks into one console while preserving existing Compose deployments. The current edition records operations and outcomes under a shared administrator session; it does not attribute activity to individual people.
+Enterprise teams need a consistent way to operate OpenClaw instances, review configuration changes and recover from mistakes. ClawDeck brings those tasks into one console while preserving existing Compose deployments. Administrators create individual owner accounts and assign specific containers. Owners can view status and logs, and start, stop or restart assigned instances. Mutations record the acting account; the bootstrap admin remains a single shared identity.
 
 | Task                  | What ClawDeck does                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------- |
@@ -59,7 +59,7 @@ From your computer, open a tunnel:
 ssh -N -L 3210:127.0.0.1:3210 user@your-server
 ```
 
-Visit <http://127.0.0.1:3210> and sign in. Add these labels to an existing OpenClaw Compose service, then reapply that service’s Compose configuration:
+Visit <http://127.0.0.1:3210> and sign in as `admin` using `PANEL_PASSWORD`. Add these labels to an existing OpenClaw Compose service, then reapply that service’s Compose configuration:
 
 ```yaml
 labels:
@@ -68,6 +68,10 @@ labels:
 ```
 
 Automatically discovered containers stay read-only until explicitly labelled. Do not replace your existing volumes or environment settings. Follow the [deployment guide](docs/GETTING_STARTED.md) for config paths, persistent storage, rootless Docker and HTTPS.
+
+## Delegate instance operations
+
+Open **用户管理 → 创建负责人** as `admin`. Set a unique username, display name and 16–128 character initial password, then select managed instances. Owners receive status, logs and lifecycle controls only; model keys, channels, configuration, cloning and account management stay administrator-only. Owners can change their own passwords. Administrators can reset passwords, disable accounts and update assignments. Changes revoke existing sessions. See [account operations](docs/OPERATIONS.md).
 
 ## Trust and compatibility
 
@@ -79,7 +83,7 @@ This is a filtered workspace copy, not a full state-volume clone: binary files, 
 
 The copy pins the existing image ID and requires a trusted credential-free Linux image with Node.js/OpenClaw CLI and no declared automatic volumes. It uses UID/GID 1000, a fresh `clawdeck-copy-*` Docker volume and a fixed launcher. Image environment values are cleared. It is managed directly by ClawDeck, independently of the source Compose project. Custom plugins, tools, networks and advanced settings require separate setup.
 
-Docker socket access grants host-level authority. The panel is for trusted server administrators; it has no tenant isolation, role system or SSO. It binds to loopback by default. Use an SSH tunnel, a private network or a properly authenticated HTTPS proxy.
+Docker socket access grants host-level authority. The panel is for trusted server administrators; it offers two fixed roles and per-container assignment, without tenant isolation, custom roles or SSO. It binds to loopback by default. Use an SSH tunnel, a private network or a properly authenticated HTTPS proxy.
 
 Secrets are masked in API responses and diffs. Actual configurations and backups remain in the OpenClaw container’s storage; this is **not a central encrypted credential vault**. Log masking is best-effort and cannot cover every third-party log format.
 

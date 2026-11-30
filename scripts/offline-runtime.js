@@ -1,6 +1,8 @@
 import { demoData } from '../lib/demo.mjs';
 import { redact, editable, applyEditable, configDiff } from '../lib/config-core.mjs';
 import { cloneInput, cloneDemo } from '../lib/clone-config.mjs';
+import { ownerInput, passwordInput } from '../lib/user-input.mjs';
+import { authorizeInstance, requireAdmin, scopedOverview } from '../lib/access.mjs';
 const requestId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -15,6 +17,15 @@ export function createDemoFetch() {
   const previewDB = demoData(),
     previewBackups = new Map(),
     previewOperations = [];
+  const admin = {
+    id: 'admin',
+    username: 'admin',
+    displayName: '管理员',
+    role: 'admin',
+    enabled: true,
+  };
+  const users = [];
+  let user = admin;
   return async function demoFetch(url, options = {}) {
     const route = url.replace(/^\/api/, '');
     const respond = (data, status = 200) =>
@@ -31,18 +42,53 @@ export function createDemoFetch() {
         result: 'success',
         status: 'success',
         message,
+        actor: user.username,
       };
       previewDB.events.unshift(item);
       previewOperations.unshift(item);
     };
     try {
-      if (route === '/session') return respond({ authenticated: true, demo: true });
+      if (route === '/session') return respond({ authenticated: true, demo: true, user });
+      if (route === '/demo/identity' && options.method === 'POST') {
+        const { userId } = JSON.parse(options.body);
+        const selected =
+          userId === 'admin' ? admin : users.find((u) => u.id === userId && u.enabled);
+        if (!selected) return respond({ error: '演示账号不可用。' }, 404);
+        user = selected;
+        return respond({ ok: true });
+      }
+      const userRoute = route.match(/^\/users(?:\/([a-f0-9]{32}))?$/);
+      if (userRoute) {
+        requireAdmin(user);
+        if (options.method !== 'POST') return respond({ users });
+        const input = JSON.parse(options.body);
+        const fields = ownerInput(input);
+        const old = userRoute[1] && users.find((u) => u.id === userRoute[1]);
+        if (userRoute[1] && !old) return respond({ error: '负责人账号不存在。' }, 404);
+        if (old && old.version !== input.version)
+          return respond({ error: '账号已变化，请重新打开。' }, 409);
+        if (users.some((u) => u.username === fields.username && u.id !== old?.id))
+          return respond({ error: '用户名已存在。' }, 409);
+        if (!old || input.password) passwordInput(input.password);
+        if (
+          fields.instanceIds.some(
+            (id) => !previewDB.instances.some((c) => c.id === id && c.writable !== false),
+          )
+        )
+          return respond({ error: '无效实例分配。' }, 400);
+        if (!old && users.length >= 500) return respond({ error: '账号数量达到上限。' }, 409);
+        const saved = { ...fields, id: old?.id || requestId(), version: (old?.version || 0) + 1 };
+        if (old) users.splice(users.indexOf(old), 1, saved);
+        else users.push(saved);
+        record(saved, 'user-save', '演示负责人账号已保存（内存）；密码不保存');
+        return respond({ user: saved }, old ? 200 : 201);
+      }
       if (route === '/overview')
         return respond({
-          instances: previewDB.instances,
-          server: previewDB.server,
-          events: previewDB.events,
-          operations: previewOperations,
+          ...scopedOverview(user, previewDB),
+          user,
+          events: user.role === 'admin' ? previewDB.events : [],
+          operations: user.role === 'admin' ? previewOperations : [],
           demo: true,
           updatedAt: new Date().toISOString(),
         });
@@ -52,6 +98,7 @@ export function createDemoFetch() {
       if (!match) return respond({ error: '离线预览不支持此操作。' }, 404);
       const [, id, action] = match,
         c = previewDB.instances.find((c) => c.id === id);
+      authorizeInstance(user, id, action);
       if (!c) return respond({ error: '演示实例不存在。' }, 404);
       if (action === 'logs')
         return respond({
@@ -144,7 +191,7 @@ export function createDemoFetch() {
       }
       return respond({ ok: true, valid: true, revision: revision(next), demo: true });
     } catch (error) {
-      return respond({ error: error.message }, 400);
+      return respond({ error: error.message }, error.status || 400);
     }
   };
 }
