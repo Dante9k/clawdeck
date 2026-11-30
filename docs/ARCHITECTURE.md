@@ -33,11 +33,15 @@ flowchart LR
 
 ## Mutation sequence
 
-Authenticate, verify same-origin intent, inspect the actual container and check its management label. Reserve an idempotency key durably, then lock that instance. For a configuration change, read the current revision, merge only supported sections and restore unchanged secret markers. The container helper locks the config, runs native validation, rechecks the revision, creates a backup and renames the candidate into place.
+Authenticate an enabled, current account version, verify same-origin intent, authorize the role and exact assigned container ID, inspect the actual container and check its management label. Bind the idempotency fingerprint to the actor and account version; reserve the key durably, then lock that instance. For a configuration change, read the current revision, merge only supported sections and restore unchanged secret markers. The container helper locks the config, runs native validation, rechecks the revision, creates a backup and renames the candidate into place.
 
 Report definite failures separately from uncertain results after submission. Once a mutation succeeds, an audit or result-persistence failure becomes a warning, not a claim that the mutation failed. Interrupted persisted operations recover as unknown. Reservation/pruning is serialized so concurrent requests cannot both own an operation ID.
 
 Records retain completed operations for 24 hours and cap pending/current records at 1,000. The list is sorted by timestamp after restart. The data directory has one owner; this is not a distributed locking mechanism.
+
+## Account storage
+
+`lib/users.mjs` owns the bounded local user store, serialized atomic saves, salted scrypt verification and public projections. `lib/user-input.mjs` validates account inputs; `lib/access.mjs` defines fixed permissions. One panel process owns the data directory. The `admin` password remains in `PANEL_PASSWORD`; up to 500 owner accounts persist in `users.json`. Sessions store account ID/version, expire after eight hours and are invalidated by account edits or panel restart. Each accepted mutation records actor and canonical container IDs; an already submitted Docker request may still finish after revocation.
 
 ## Demo and website
 
@@ -45,4 +49,4 @@ esbuild bundles the real UI and an in-memory API into `preview.html`. Production
 
 ## Boundaries
 
-Native config validation is not a provider connectivity test. External writers can still race the final revision-check-to-rename interval. The Docker socket remains host-privileged. Log redaction is heuristic. The project intentionally does not implement multi-host scheduling, shared encrypted secrets, RBAC or SSO.
+Native config validation is not a provider connectivity test. External writers can still race the final revision-check-to-rename interval. The Docker socket remains host-privileged. Log redaction is heuristic. The project intentionally does not implement multi-host scheduling, shared encrypted secrets, configurable roles or SSO. The two fixed roles are admin and owner; owner overview responses project only assigned instance status and resources. Configurations, host metadata, gateway URLs and global audit/operation history are admin-only.

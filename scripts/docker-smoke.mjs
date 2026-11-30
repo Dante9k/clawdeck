@@ -17,7 +17,7 @@ let cookie = '',
   base = '',
   cloneVolume;
 const cloneName = 'clawdeck-test-copy-' + suffix;
-async function request(route, method = 'GET', body = {}, extra = {}) {
+async function request(route, method = 'GET', body = {}, extra = {}, expectedStatus = 200) {
   const response = await fetch(base + '/api' + route, {
     method,
     headers: {
@@ -30,7 +30,7 @@ async function request(route, method = 'GET', body = {}, extra = {}) {
     signal: AbortSignal.timeout(75000),
   });
   const value = await response.json();
-  assert.equal(response.status, 200, JSON.stringify(value));
+  assert.equal(response.status, expectedStatus, JSON.stringify(value));
   return { response, value };
 }
 async function ready(check) {
@@ -149,8 +149,46 @@ try {
   );
   await request('/instances/' + id + '/stop', 'POST');
   await request('/instances/' + id + '/start', 'POST');
+  const adminCookie = cookie;
+  const ownerPassword = randomBytes(24).toString('hex');
+  const owner = (
+    await request(
+      '/users',
+      'POST',
+      {
+        username: 'fixture-owner',
+        displayName: 'Fixture owner',
+        password: ownerPassword,
+        instanceIds: [id],
+      },
+      {},
+      201,
+    )
+  ).value.user;
+  cookie = '';
+  const ownerLogin = await request('/login', 'POST', {
+    username: owner.username,
+    password: ownerPassword,
+  });
+  cookie = ownerLogin.response.headers.get('set-cookie').split(';')[0];
+  assert.deepEqual(
+    (await request('/overview')).value.instances.map((c) => c.id),
+    [id],
+  );
+  await request('/instances/' + id + '/logs');
+  await request('/instances/' + id + '/restart', 'POST');
+  await request('/instances/' + id + '/config', 'GET', {}, {}, 403);
+  await request('/instances/' + copy.id + '/logs', 'GET', {}, {}, 403);
+  await request('/users', 'GET', {}, {}, 403);
+  await request(
+    '/users/' + owner.id,
+    'POST',
+    { ...owner, enabled: false },
+    { Cookie: adminCookie },
+  );
+  await request('/overview', 'GET', {}, {}, 401);
   console.log(
-    'Docker fixture smoke passed: exec, native-validation protocol, redaction, write, backup, restore, lifecycle, idempotency.',
+    'Docker fixture smoke passed: exec, validation, redaction, backup, clone, lifecycle, idempotency, owner assignment and access revocation.',
   );
 } finally {
   for (const name of [panel, gateway, cloneName])

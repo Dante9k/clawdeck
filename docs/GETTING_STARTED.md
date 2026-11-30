@@ -2,7 +2,7 @@
 
 [中文完整指南](../README.zh-CN.md)
 
-ClawDeck runs alongside existing OpenClaw containers on one Linux Docker host. It does not create or migrate those containers.
+ClawDeck runs alongside existing OpenClaw containers on one Linux Docker host. Existing containers remain in their Compose projects. The optional clone action creates a separate sibling container and volume.
 
 ## Install and sign in
 
@@ -22,7 +22,7 @@ Open an SSH tunnel from your computer:
 ssh -N -L 3210:127.0.0.1:3210 user@your-server
 ```
 
-Sign in at <http://127.0.0.1:3210>. Confirm the dashboard does not show demo mode.
+Sign in at <http://127.0.0.1:3210> as `admin` using `PANEL_PASSWORD`. Confirm the dashboard does not show demo mode.
 
 ## Authorize an instance
 
@@ -47,16 +47,20 @@ The container needs Node.js, a regular readable configuration file, a working `o
 
 Prefer a persistent **directory** mount for configuration. A single-file bind mount can prevent atomic replacement. Use instance diagnostics, then validate a harmless change on a test instance. Backups live next to the config and contain the original credentials. UI restoration applies only the editable model, provider and channel sections; unrelated current fields remain intact.
 
+## Create owner accounts
+
+As `admin`, open **用户管理 → 创建负责人**. Enter a unique username, display name and initial password, then assign managed containers. Owners can view assigned instance status and logs and start/stop/restart those containers. They cannot access model configuration, keys, channels, cloning, backups or account management. Account edits, disabling and password resets invalidate current sessions. Container recreation requires reassignment because grants bind to full Docker IDs. Owners can change their own passwords from the sidebar.
+
 ## Environment
 
-| Variable                        | Default / purpose                                                     |
-| ------------------------------- | --------------------------------------------------------------------- |
-| `PANEL_PASSWORD`                | Required; at least 16 characters. Installer generates a random value. |
-| `PANEL_BIND`                    | `127.0.0.1`; host address for the published panel port.               |
-| `PANEL_PORT`                    | `3210`; published host port.                                          |
-| `SERVER_NAME`, `SERVER_ADDRESS` | Optional display labels.                                              |
-| `COOKIE_SECURE`                 | `false`; set `true` when accessing via HTTPS.                         |
-| `DOCKER_SOCKET_PATH`            | `/var/run/docker.sock`; host socket mounted into the panel.           |
+| Variable                        | Default / purpose                                                |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `PANEL_PASSWORD`                | Required; 16–128 characters. Installer generates a random value. |
+| `PANEL_BIND`                    | `127.0.0.1`; host address for the published panel port.          |
+| `PANEL_PORT`                    | `3210`; published host port.                                     |
+| `SERVER_NAME`, `SERVER_ADDRESS` | Optional display labels.                                         |
+| `COOKIE_SECURE`                 | `false`; set `true` when accessing via HTTPS.                    |
+| `DOCKER_SOCKET_PATH`            | `/var/run/docker.sock`; host socket mounted into the panel.      |
 
 For rootless Docker, set the socket path for the Docker user and ensure the CLI context used by the installer reaches that same daemon. For an HTTPS reverse proxy, preserve the public `Host` header and require administrator authentication. Do not expose the Docker socket over a network.
 

@@ -1725,3 +1725,37 @@ td .badge {
 .modal-backdrop {
   z-index: 70;
 }
+.user-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border, #e6e9e8);
+  overflow-wrap: anywhere;
+}
+.account-modal {
+  max-width: 620px;
+}
+.assignment-list {
+  border: 1px solid #d9dfdc;
+  border-radius: 10px;
+  padding: 12px;
+  max-height: 220px;
+  overflow: auto;
+  margin: 16px 0;
+}
+.account-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.account-option input {
+  width: auto;
+}
+.form-error {
+  color: #a5332b;
+}
