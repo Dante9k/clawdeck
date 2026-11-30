@@ -83,13 +83,14 @@ const translations = {
     boundariesTitle: 'A clear boundary of trust.',
     boundaries:
       'ClawDeck is for trusted administrators on one server. Docker socket access grants host-level power. Keep the console on localhost, a private network or behind authenticated HTTPS. It is not a multi-tenant service.',
-    stage: 'Single-host pilot · 1.0.0-rc.2',
+    stage: 'Single-host pilot · 1.0.0-rc.3',
     stageText:
       'The dashboard interface is currently Chinese. This website and the setup guide are bilingual. Real OpenClaw image compatibility is verified by the deployer; the demo does not test Docker or upstream providers.',
     enterpriseEyebrow: 'PRODUCT DIRECTION, WITH CLEAR DELIVERY STATUS',
     enterpriseTitle: 'From a focused pilot<br>to organizational governance.',
     availableTitle: 'Available in the current candidate',
     available: [
+      'Copy model settings, workspace text and Markdown memory into independent containers; configure fresh model credentials',
       'Single-host fleet operations and configuration management',
       'Masked diffs, native validation, backups and recovery',
       'Shared administrator login and operation result records',
@@ -187,13 +188,14 @@ const translations = {
     boundariesTitle: '明确的权限边界。',
     boundaries:
       'ClawDeck 面向单台服务器上的可信管理员。Docker socket 具有宿主机级权限，请使用本机访问、私有网络或带认证的 HTTPS 代理。它不提供多租户隔离。',
-    stage: '单机试点版 · 1.0.0-rc.2',
+    stage: '单机试点版 · 1.0.0-rc.3',
     stageText:
       '控制台当前为中文界面，官网与部署指南提供中英双语。真实 OpenClaw 镜像兼容性由部署方验收；演示不会测试 Docker 或上游服务。',
     enterpriseEyebrow: '明确产品方向，也明确交付状态',
     enterpriseTitle: '从企业试点，<br>走向组织级治理。',
     availableTitle: '当前候选版已提供',
     available: [
+      '复制模型设置、工作区文本与 Markdown 记忆，独立容器与存储，模型凭据重新配置',
       '单台服务器的实例运维与模型、渠道配置管理',
       '密钥遮罩、变更预览、原生校验与备份恢复',
       '共享管理员登录、操作记录与执行结果追踪',

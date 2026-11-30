@@ -11,7 +11,7 @@ The current release candidate is a **single-host pilot edition** for trusted adm
 [![Release checks](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-476c51.svg)](LICENSE)
 
-> **1.0.0-rc.2 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
+> **1.0.0-rc.3 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
 
 ## Why ClawDeck?
 
@@ -70,6 +70,14 @@ labels:
 Automatically discovered containers stay read-only until explicitly labelled. Do not replace your existing volumes or environment settings. Follow the [deployment guide](docs/GETTING_STARTED.md) for config paths, persistent storage, rootless Docker and HTTPS.
 
 ## Trust and compatibility
+
+### Copy an instance
+
+Open a running, explicitly managed instance and choose **概览 → 复制龙虾**. Preview the transfer report, then create a sibling container with a new volume and a loopback-only port. Configure fresh model keys and channels on the copy. Default/fallback models, provider definitions, Agent identities and UTF-8 workspace files (including Markdown memory) are transferred. Model credentials, source environment, authentication profiles, channels, external mounts and source startup commands are excluded; the Gateway token is regenerated.
+
+This is a filtered workspace copy, not a full state-volume clone: binary files, databases/vector indexes, chat sessions, environment/authentication files, backups and links are excluded. Files are limited to 256 KB each, 2 MB total and 300 files. Known credential values and common key patterns are removed from text, but arbitrary or encoded secrets cannot be reliably detected; review your workspace before copying. Keep workspace writers idle for a consistent snapshot. See the [Chinese transfer specification](README.zh-CN.md#复制龙虾).
+
+The copy pins the existing image ID and requires a trusted credential-free Linux image with Node.js/OpenClaw CLI and no declared automatic volumes. It uses UID/GID 1000, a fresh `clawdeck-copy-*` Docker volume and a fixed launcher. Image environment values are cleared. It is managed directly by ClawDeck, independently of the source Compose project. Custom plugins, tools, networks and advanced settings require separate setup.
 
 Docker socket access grants host-level authority. The panel is for trusted server administrators; it has no tenant isolation, role system or SSO. It binds to loopback by default. Use an SSH tunnel, a private network or a properly authenticated HTTPS proxy.
 

@@ -1,5 +1,6 @@
 import { demoData } from '../lib/demo.mjs';
 import { redact, editable, applyEditable, configDiff } from '../lib/config-core.mjs';
+import { cloneInput, cloneDemo } from '../lib/clone-config.mjs';
 const requestId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -46,7 +47,7 @@ export function createDemoFetch() {
           updatedAt: new Date().toISOString(),
         });
       const match = route.match(
-        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics)$/,
+        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/,
       );
       if (!match) return respond({ error: '离线预览不支持此操作。' }, 404);
       const [, id, action] = match,
@@ -75,6 +76,25 @@ export function createDemoFetch() {
       }
       if (c.state !== 'running') return respond({ error: '请先启动演示实例。' }, 409);
       const raw = previewDB.configs.get(id);
+      if (action === 'clone-preview' || action === 'clone') {
+        const input = JSON.parse(options.body);
+        cloneInput(input);
+        if (action === 'clone-preview')
+          return respond({
+            revision: revision(raw),
+            files: 0,
+            bytes: 0,
+            skipped: [],
+            redacted: [],
+            image: c.image,
+            demo: true,
+          });
+        if (input.revision !== revision(raw))
+          return respond({ error: '源配置已变化，请重新预览。' }, 409);
+        const result = cloneDemo(previewDB, c, input, requestId());
+        record(c, action, '演示副本已创建，模型凭据已清空');
+        return respond({ ok: true, ...result, demo: true });
+      }
       if (action === 'diagnostics')
         return respond({
           ok: true,

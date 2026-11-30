@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.3
+
+- Copy a managed instance into an independent sibling container and volume, pinning its image ID.
+- Preserve model selection, provider definitions, Agent workspaces and Markdown memory while clearing model keys and excluding source environment/auth files/channels.
+- Preview filtered and skipped files; reject stale previews and replay duplicate operation IDs without creating extra containers.
+- Add bounded archive transfer, loopback port assignment, ownership-aware cleanup and Docker integration coverage.
+
 ## 1.0.0-rc.2
 
 - Fix a race in operation-ID reservation during expired-record cleanup; concurrent requests now have one owner.

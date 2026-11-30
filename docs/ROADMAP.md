@@ -10,6 +10,8 @@ This roadmap describes priorities, not delivery dates or capabilities already av
 
 ## Available now / 当前已交付
 
+- Filtered instance copying with fresh storage, workspace text and Markdown memory, excluding model credentials / 过滤复制实例：独立存储、工作区文本与 Markdown 记忆，排除模型凭据。
+
 - Single-host discovery, lifecycle operations, Docker health, resources and recent logs / 单机实例发现、启停、健康状态、资源和日志。
 - Per-instance models, providers, API keys and channels / 按实例管理模型、提供商、密钥与渠道。
 - Masked change previews, native validation, backups and editable-scope recovery / 脱敏差异预览、原生校验、备份与可编辑范围恢复。

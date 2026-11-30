@@ -137,9 +137,45 @@ test('automatic discovery cannot mutate or exec until explicitly labelled', asyn
     },
   };
   const f = await fixture(t, { password: 'release-test-password', docker });
-  for (const route of ['stop', 'config', 'diagnostics'])
+  for (const route of ['stop', 'config', 'diagnostics', 'clone-preview', 'clone'])
     assert.equal((await f.request('/instances/auto/' + route, 'POST', {})).status, 403);
   assert.equal(count, 0);
+});
+
+test('clone API requires a current preview, preserves source keys and replays one creation', async (t) => {
+  const f = await fixture(t, { demo: true });
+  const before = await (await f.request('/instances/atlas/config')).json();
+  const preview = await (
+    await f.request('/instances/atlas/clone-preview', 'POST', { name: 'atlas-copy' })
+  ).json();
+  assert.equal(typeof preview.revision, 'string');
+  assert.equal(
+    (await f.request('/instances/atlas/clone', 'POST', { name: 'atlas-copy', revision: 'old' }))
+      .status,
+    409,
+  );
+  const body = { name: 'atlas-copy', revision: preview.revision };
+  const key = { 'Idempotency-Key': 'clone-api-test-operation' };
+  const response = await f.request('/instances/atlas/clone', 'POST', body, key);
+  assert.equal(response.status, 200);
+  const created = await response.json();
+  const copy = await (await f.request('/instances/' + created.id + '/config')).json();
+  assert.equal(copy.config.providers.anthropic.apiKey, '');
+  assert.deepEqual(copy.config.channels, {});
+  assert.deepEqual(
+    (await (await f.request('/instances/atlas/config')).json()).config,
+    before.config,
+  );
+  assert.equal(
+    (await (await f.request('/instances/atlas/clone', 'POST', body, key)).json()).replayed,
+    true,
+  );
+  assert.equal(
+    (await (await f.request('/overview')).json()).instances.filter(
+      (c) => c.container === 'atlas-copy',
+    ).length,
+    1,
+  );
 });
 test('audit failure after a Docker mutation returns success with warning; duplicate key never repeats it', async (t) => {
   let mutations = 0;

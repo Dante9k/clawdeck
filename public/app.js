@@ -121,7 +121,10 @@ async function api(url, options = {}) {
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && !url.includes('login')) login();
-    throw new Error(data.error || '请求失败，请稍后重试。');
+    throw Object.assign(new Error(data.error || '请求失败，请稍后重试。'), {
+      status: response.status,
+      result: data,
+    });
   }
   return data;
 }
@@ -188,7 +191,7 @@ function render() {
       )
       .join(
         '',
-      )}</nav><div class="sidebar-bottom"><nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav><div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">AD</div><div>Administrator<small>服务器管理员</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button></div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: '集中管理所有 OpenClaw 容器与独立配置。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.2')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
+      )}</nav><div class="sidebar-bottom"><nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav><div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">AD</div><div>Administrator<small>服务器管理员</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button></div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: '集中管理所有 OpenClaw 容器与独立配置。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.3')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
   if (focus && $('#search')) {
     $('#search').focus();
     $('#search').setSelectionRange(focus.start, focus.end);
@@ -369,7 +372,7 @@ function drawerContent(c) {
       .map(([k, v]) => `<div class="details-row"><span>${k}</span><strong>${esc(v)}</strong></div>`)
       .join(
         '',
-      )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === 'running' ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' ? 'disabled' : ''}>${icon('stop')}停止</button></div></section>`;
+      )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === 'running' ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' ? 'disabled' : ''}>${icon('stop')}停止</button></div></section><section class="form-section"><h3>复制龙虾</h3><p>复制模型设置、工作区文本文件和 Markdown 记忆，创建独立容器与数据卷。模型 API Key 与认证资料不继承，消息渠道需单独配置。</p><button class="button" data-action="clone" ${c.state !== 'running' ? 'disabled' : ''}>${icon('copy')}复制龙虾</button></section>`;
   if (state.tab === 'logs')
     return `<div class="section-heading"><h3>最近 300 行</h3><button class="button small" data-action="reload-logs">${icon('refresh')}刷新日志</button></div><p class="config-intro">已遮罩常见密钥格式。日志可能含业务内容，请按需查看。</p><pre class="logs">${esc(state.logs ?? '正在读取日志…')}</pre>`;
   if (state.configError)
@@ -575,6 +578,80 @@ function confirmDialog(title, description, names, confirm) {
   };
   wrap.querySelector('[data-cancel]').focus();
 }
+function cloneInstance() {
+  const source = current();
+  if (!source || state.busy || source.writable === false || source.state !== 'running') return;
+  if (state.dirty) {
+    toast('请先保存或放弃当前配置修改，再复制龙虾。');
+    return;
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'backdrop modal-backdrop';
+  wrap.style.zIndex = '60';
+  const suggested =
+    (source.container.replace(/[^a-zA-Z0-9_.-]/g, '-').slice(0, 48) || 'openclaw') + '-copy';
+  wrap.innerHTML = `<section class="modal review-modal" role="dialog" aria-modal="true" aria-labelledby="clone-heading"><h2 id="clone-heading">复制 ${esc(source.name)}</h2><p>副本使用相同镜像、独立数据卷和本机端口。复制默认/备用模型、提供商模型列表、工作区文本及 Markdown 记忆。</p><div class="notice">模型密钥、环境变量、认证文件、聊天会话和消息渠道不复制。二进制文件、数据库、备份、符号链接及超过 256 KB 的文件跳过；最多 300 个文件、总计 2 MB。工作区内检测到的凭据会清除。</div><form id="clone-form"><label class="field"><span>新容器名称</span><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}" maxlength="63" value="${esc(suggested)}" autocomplete="off"></label><label class="field"><span>本机访问端口（留空自动分配）</span><input name="port" type="number" min="1024" max="65535" placeholder="自动分配 · 仅绑定 127.0.0.1"></label><div data-clone-report aria-live="polite"></div><div class="actions"><button class="button" type="button" data-cancel>取消</button><button class="button primary" type="submit">预览复制范围</button></div></form></section>`;
+  document.body.append(wrap);
+  const form = wrap.querySelector('form'),
+    report = wrap.querySelector('[data-clone-report]'),
+    submit = form.querySelector('[type="submit"]');
+  let plan = null,
+    operationKey = requestId();
+  wrap.querySelector('[data-cancel]').onclick = () => {
+    if (wrap.dataset.pending !== 'true') wrap.remove();
+  };
+  form.oninput = () => {
+    plan = null;
+    report.innerHTML = '';
+    submit.textContent = '预览复制范围';
+    operationKey = requestId();
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (wrap.dataset.pending === 'true' || !form.reportValidity()) return;
+    const input = {
+      name: form.elements.name.value.trim(),
+      port: form.elements.port.value ? Number(form.elements.port.value) : 0,
+    };
+    wrap.dataset.pending = 'true';
+    state.busy = true;
+    form.querySelectorAll('input,button').forEach((el) => {
+      el.disabled = true;
+    });
+    submit.textContent = plan ? '正在复制…' : '正在检查…';
+    try {
+      if (!plan) {
+        plan = await post(`/instances/${source.id}/clone-preview`, input);
+        report.innerHTML = `<p>将复制 <strong>${plan.files}</strong> 个文件（${(plan.bytes / 1024).toFixed(1)} KB），清除凭据的文件 ${plan.redacted.length} 个，跳过 ${plan.skipped.length} 项。${state.demo ? '演示不会读取或复制真实文件。' : '源实例继续运行；确认时会再次检查配置和文件版本。'}</p>${plan.skipped.length ? `<details><summary>查看跳过项</summary><ul>${plan.skipped.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}${plan.redacted.length ? `<details><summary>查看已清除凭据的文件</summary><ul>${plan.redacted.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}`;
+      } else {
+        const result = await api(`/instances/${source.id}/clone`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': operationKey },
+          body: JSON.stringify({ ...input, revision: plan.revision }),
+        });
+        wrap.remove();
+        state.busy = false;
+        await refresh();
+        await openDrawer(result.id, 'model');
+        toast(result.warning || '副本已创建，请填写独立模型 API Key。');
+      }
+    } catch (error) {
+      report.innerHTML = `<div class="notice error" role="alert">${esc(error.message)} 请核对操作记录和实例列表后再操作。</div>`;
+      if ([400, 409, 422].includes(error.status) && error.result?.status !== 'unknown') {
+        plan = null;
+        operationKey = requestId();
+      }
+    } finally {
+      state.busy = false;
+      wrap.dataset.pending = 'false';
+      form.querySelectorAll('input,button').forEach((el) => {
+        el.disabled = false;
+      });
+      submit.textContent = plan ? '确认复制（不含模型凭据）' : '预览复制范围';
+    }
+  };
+  form.elements.name.focus();
+}
 function control(action, ids) {
   if (state.busy) return;
   if (ids.length > 20) {
@@ -722,6 +799,9 @@ document.addEventListener('click', async (event) => {
     return;
   }
   switch (d.action) {
+    case 'clone':
+      cloneInstance();
+      break;
     case 'diagnostics':
       await diagnostics();
       break;
@@ -852,6 +932,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     const modal = document.querySelector('body > .modal-backdrop');
     if (modal) {
+      if (modal.dataset.pending === 'true') return;
       modal.remove();
       return;
     }
