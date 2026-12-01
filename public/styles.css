@@ -1759,3 +1759,63 @@ td .badge {
 .form-error {
   color: #a5332b;
 }
+.resource-modal {
+  width: min(780px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow-y: auto;
+  font-size: 16px;
+}
+.resource-modal p {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.resource-fields,
+.resource-current {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.resource-current {
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef5f1;
+}
+.resource-current span {
+  font-size: 14px;
+}
+.resource-current strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 18px;
+}
+.resource-modal .field span,
+.resource-modal .field small {
+  font-size: 14px;
+}
+.resource-modal input {
+  font-size: 16px;
+}
+.resource-modal .details-row {
+  gap: 16px;
+  font-size: 14px;
+}
+.resource-yaml {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  background: #f0f3f2;
+  font-size: 14px;
+}
+.resource-modal details {
+  margin: 20px 0;
+}
+.resource-modal summary {
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .resource-fields,
+  .resource-current {
+    grid-template-columns: 1fr;
+  }
+}

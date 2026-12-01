@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { RequestGate, mergeFields } from '../public/editor.js';
 import { accountUI } from '../public/accounts.js';
+import { resourceUI } from '../public/resources.js';
 import { webcrypto } from 'node:crypto';
 import { demoData } from '../lib/demo.mjs';
 import { scopedOverview } from '../lib/access.mjs';
@@ -42,6 +43,7 @@ test('late config response cannot overwrite a newer loaded revision or unsaved d
   const pending = [];
   const context = vm.createContext({
     accountUI,
+    resourceUI,
     RequestGate,
     mergeFields,
     structuredClone,
@@ -75,6 +77,7 @@ async function batchContext(overrides = {}) {
     notices = [];
   const context = vm.createContext({
     accountUI,
+    resourceUI,
     RequestGate,
     mergeFields,
     structuredClone,

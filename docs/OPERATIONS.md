@@ -20,6 +20,8 @@ ClawDeck 使用 Docker socket，管理员具备宿主机级能力。`admin` 使�
 
 ## 日常运行
 
+资源调整入口为「实例 → 管理 → 总览 → 调整资源」，仅管理员可修改，负责人查看上限。CPU、内存、进程 / 线程上限使用 Docker 更新 API；不修改 OpenClaw 配置，不创建配置备份。修改后需同步原 Compose 服务，避免重建恢复旧值。用量检查、swap 语义、资源接口及未知结果处理见[资源操作指南](RESOURCES.md)。
+
 ```sh
 docker compose ps
 docker compose logs --tail=100 clawdeck

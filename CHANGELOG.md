@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.5
+
+- Add administrator-only per-container CPU, memory and PID limits with a preview and Docker configuration read-back; support running and stopped Linux containers.
+- Preserve CPU accounting mode and swap allowance, check live shrink headroom and host capabilities, reject stale revisions, and record account-attributed resource changes.
+- Serialize updates, replay operation IDs and report uncertain results without automatic retry or rollback. Provide Compose service snippets for recreation persistence.
+- Add resource controls to the offline demo and read-only limit summaries for owners; extend unit, authorization and real Docker socket fixture coverage.
+
 ## 1.0.0-rc.4
 
 - Add administrator-created local owner accounts with exact container assignments, password resets, disabling and self-service password changes.

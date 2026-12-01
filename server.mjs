@@ -11,6 +11,8 @@ import { demoData } from './lib/demo.mjs';
 import { Operations } from './lib/operations.mjs';
 import { AuditLog } from './lib/audit.mjs';
 import { createFleet } from './lib/fleet.mjs';
+import { planResources, demoResources, applyDemoResources } from './lib/resources-core.mjs';
+import { readResources, withResourceRevision, verifyResourceUpdate } from './lib/resources.mjs';
 import { prepareClone, cloneReport, createClone } from './lib/clone.mjs';
 import { cloneDemo, cloneInput } from './lib/clone-config.mjs';
 import { fail, json, body, verifyOrigin } from './lib/http.mjs';
@@ -95,6 +97,7 @@ export async function createApp(options = {}) {
           '/app.js': 'app.js',
           '/editor.js': 'editor.js',
           '/accounts.js': 'accounts.js',
+          '/resources.js': 'resources.js',
           '/styles.css': 'styles.css',
           '/icon.svg': 'icon.svg',
         };
@@ -249,7 +252,7 @@ export async function createApp(options = {}) {
         return json(res, 200, { operations: operations.list() });
       }
       const match = route.match(
-        /^\/api\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/,
+        /^\/api\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone|resources|resources-preview)$/,
       );
       if (!match) throw fail(404, '接口不存在。');
       const [, id, action] = match;
@@ -299,11 +302,28 @@ export async function createApp(options = {}) {
           : await docker.exec(id, helper, { action: 'backups', configPath: c.configPath });
         return json(res, 200, { ...result, demo });
       }
+      const resources = () =>
+        demo
+          ? Promise.resolve(withResourceRevision(demoResources(c, demoState.server)))
+          : readResources(docker, c.id);
+      if (action === 'resources' && req.method === 'GET') {
+        const snapshot = await resources();
+        authorize();
+        return json(res, 200, { ...snapshot, demo });
+      }
       if (req.method !== 'POST') throw fail(405, '不支持的请求方式。');
       if (['logs', 'backups'].includes(action)) throw fail(405, '此接口只支持读取。');
       const input = await body(req);
       authorize();
-      const mutating = ['start', 'stop', 'restart', 'config', 'restore', 'clone'].includes(action);
+      const mutating = [
+        'start',
+        'stop',
+        'restart',
+        'config',
+        'restore',
+        'clone',
+        'resources',
+      ].includes(action);
       let operation;
       if (mutating) {
         const key = req.headers['idempotency-key'] || randomBytes(16).toString('hex');
@@ -342,7 +362,11 @@ export async function createApp(options = {}) {
               ? '配置已保存，已创建修改前备份'
               : action === 'clone'
                 ? `已创建独立副本 ${result.name}，需重新配置模型凭据`
-                : '容器操作已完成',
+                : action === 'resources'
+                  ? result.changes
+                      .map((v) => `${v.label}: ${v.before ?? '未限制'} → ${v.after ?? '未限制'}`)
+                      .join('；')
+                  : '容器操作已完成',
           );
           auditWarning = null;
         } catch {
@@ -377,6 +401,38 @@ export async function createApp(options = {}) {
       locks.add(c.id);
       let submitted = false;
       try {
+        if (action === 'resources' || action === 'resources-preview') {
+          const snapshot = await resources();
+          authorize();
+          if (input.revision !== snapshot.revision)
+            throw fail(409, '资源限制或容器状态已变化，请重新读取并预览。');
+          const plan = planResources(snapshot, input);
+          if (action === 'resources-preview')
+            return json(res, 200, { ...plan, revision: snapshot.revision, demo });
+          await record(
+            c.name,
+            action,
+            'pending',
+            plan.changes
+              .map((v) => `${v.label}: ${v.before ?? '未限制'} → ${v.after ?? '未限制'}`)
+              .join('；'),
+          );
+          authorize();
+          submitted = true;
+          let reply;
+          if (demo) applyDemoResources(c, plan);
+          else reply = await docker.request('POST', `/containers/${c.id}/update`, plan.update);
+          const after = await resources();
+          verifyResourceUpdate(after, plan.update);
+          fleet.invalidate();
+          return await complete({
+            ...plan,
+            snapshot: after,
+            warning: reply?.Warnings?.length
+              ? 'Docker 返回资源更新提示，请检查宿主机日志与实际限制。'
+              : null,
+          });
+        }
         if (['start', 'stop', 'restart'].includes(action)) {
           await record(c.name, action, 'pending', '操作已提交');
           authorize();
@@ -529,9 +585,11 @@ export async function createApp(options = {}) {
         }
         return json(res, 200, { ok: true, ...result, demo });
       } catch (error) {
-        const unknown = submitted && (!error.status || error.status >= 500);
+        if (submitted && action === 'resources') fleet.invalidate();
+        const unknown =
+          submitted && (action === 'resources' || !error.status || error.status >= 500);
         const message = unknown
-          ? '请求已提交但未收到确定结果，请刷新状态或读取配置确认，勿直接重试。'
+          ? '请求已提交但未收到确定结果，请刷新状态并重新读取配置或资源限制确认，勿直接重试。'
           : error.status
             ? error.message
             : '操作未提交，请检查 Docker 或面板数据卷。';

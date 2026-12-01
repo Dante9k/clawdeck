@@ -32,7 +32,7 @@ const translations = {
       [
         '01',
         'Centralize daily operations.',
-        'Container status, Docker health, CPU, memory and recent logs. Find a specific instance or filter your fleet in seconds.',
+        'Container status, Docker health, CPU, memory and recent logs. Preview and adjust per-container CPU, memory and PID limits, with live shrink checks and operation records.',
       ],
       [
         '02',
@@ -83,7 +83,7 @@ const translations = {
     boundariesTitle: 'A clear boundary of trust.',
     boundaries:
       'ClawDeck is for trusted administrators on one server. Docker socket access grants host-level power. Keep the console on localhost, a private network or behind authenticated HTTPS. It is not a multi-tenant service.',
-    stage: 'Single-host pilot · 1.0.0-rc.4',
+    stage: 'Single-host pilot · 1.0.0-rc.5',
     stageText:
       'The dashboard interface is currently Chinese. This website and the setup guide are bilingual. Real OpenClaw image compatibility is verified by the deployer; the demo does not test Docker or upstream providers.',
     enterpriseEyebrow: 'PRODUCT DIRECTION, WITH CLEAR DELIVERY STATUS',
@@ -92,6 +92,7 @@ const translations = {
     available: [
       'Copy model settings, workspace text and Markdown memory into independent containers; configure fresh model credentials',
       'Single-host fleet operations and configuration management',
+      'Admin-only live resource limits with usage checks and Compose configuration snippets',
       'Masked diffs, native validation, backups and recovery',
       'Admin-created owner accounts, assigned instance controls and account-attributed operation records',
     ],
@@ -141,7 +142,7 @@ const translations = {
       [
         '01',
         '运维集中，状态清晰。',
-        '容器状态、Docker 健康检查、CPU、内存与近期日志。按名称搜索、按状态筛选，快速找到需要你的实例。',
+        '集中查看容器状态、Docker 健康检查与近期日志。逐实例预览并调整 CPU、内存和进程数限制，缩容检查实时用量，变更留有记录。',
       ],
       [
         '02',
@@ -188,7 +189,7 @@ const translations = {
     boundariesTitle: '明确的权限边界。',
     boundaries:
       'ClawDeck 面向单台服务器上的可信管理员。Docker socket 具有宿主机级权限，请使用本机访问、私有网络或带认证的 HTTPS 代理。它不提供多租户隔离。',
-    stage: '单机试点版 · 1.0.0-rc.4',
+    stage: '单机试点版 · 1.0.0-rc.5',
     stageText:
       '控制台当前为中文界面，官网与部署指南提供中英双语。真实 OpenClaw 镜像兼容性由部署方验收；演示不会测试 Docker 或上游服务。',
     enterpriseEyebrow: '明确产品方向，也明确交付状态',
@@ -197,6 +198,7 @@ const translations = {
     available: [
       '复制模型设置、工作区文本与 Markdown 记忆，独立容器与存储，模型凭据重新配置',
       '单台服务器的实例运维与模型、渠道配置管理',
+      '管理员动态调整资源上限，提供用量检查与 Compose 配置片段',
       '密钥遮罩、变更预览、原生校验与备份恢复',
       '管理员创建负责人、分配实例运行权限、记录执行账号',
     ],

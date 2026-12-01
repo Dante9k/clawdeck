@@ -1,4 +1,5 @@
 import { accountUI } from './accounts.js';
+import { resourceUI } from './resources.js';
 import { RequestGate, mergeFields } from './editor.js';
 const configGate = new RequestGate();
 const $ = (selector) => document.querySelector(selector);
@@ -98,6 +99,15 @@ const viewNames = {
   settings: '服务器设置',
   users: '用户管理',
 };
+const resources = resourceUI({
+  esc,
+  api: (...args) => api(...args),
+  post: (...args) => post(...args),
+  state,
+  refresh,
+  toast,
+  requestId: () => requestId(),
+});
 const channelName = {
   feishu: '飞书',
   telegram: 'Telegram',
@@ -243,7 +253,7 @@ function render() {
       )
       .join(
         '',
-      )}</nav><div class="sidebar-bottom">${isAdmin() ? `<nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav>` : `<nav class="nav"><button data-action="${state.demo ? 'return-admin' : 'my-password'}">${icon('key')}<span>${state.demo ? '返回管理员演示' : '修改我的密码'}</span></button></nav>`}<div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">${isAdmin() ? 'AD' : 'OP'}</div><div>${esc(state.data.user.displayName)}<small>${isAdmin() ? '服务器管理员' : '实例负责人'}</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}${isAdmin() ? `<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button>` : ''}</div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS', users: 'PEOPLE & ACCESS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: isAdmin() ? '集中管理所有 OpenClaw 容器与独立配置。' : '查看负责实例的状态、日志，并执行启停与重启。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。', users: '由管理员创建负责人，按实例分配运行管理权限。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${!isAdmin() || state.view === 'users' ? '' : ['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.4')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
+      )}</nav><div class="sidebar-bottom">${isAdmin() ? `<nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === 'settings' ? 'active' : ''}">${icon('settings')}<span>服务器设置</span></button></nav>` : `<nav class="nav"><button data-action="${state.demo ? 'return-admin' : 'my-password'}">${icon('key')}<span>${state.demo ? '返回管理员演示' : '修改我的密码'}</span></button></nav>`}<div class="node-status"><strong><i class="dot"></i>${state.demo ? '演示服务器' : esc(server.name)}</strong>${state.demo ? '数据仅用于界面预览' : state.error ? '连接中断 · 等待重试' : 'Docker Engine 已连接'}</div><div class="profile"><div class="avatar">${isAdmin() ? 'AD' : 'OP'}</div><div>${esc(state.data.user.displayName)}<small>${isAdmin() ? '服务器管理员' : '实例负责人'}</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button><span>工作空间</span>${icon('chevron')}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? '连接中断' : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}${isAdmin() ? `<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon('shield')}</button>` : ''}</div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: 'FLEET OVERVIEW', instances: 'YOUR OPENCLAW FLEET', models: 'MODEL WORKSPACE', channels: 'CHANNEL WORKSPACE', events: 'ACTIVITY LOG', settings: 'SERVER SETTINGS', users: 'PEOPLE & ACCESS' }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: '一眼掌握运行状态，让每一只龙虾各司其职。', instances: isAdmin() ? '集中管理所有 OpenClaw 容器与独立配置。' : '查看负责实例的状态、日志，并执行启停与重启。', models: '为每只龙虾选择模型，集中维护提供商与访问密钥。', channels: '管理每个实例的消息渠道与机器人账号。', events: '记录从面板发起的管理操作与执行结果。', settings: '查看服务器信息，配置实例的发现与访问方式。', users: '由管理员创建负责人，按实例分配运行管理权限。' }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon('refresh')}<span class="refresh-label">刷新状态</span></button>${!isAdmin() || state.view === 'users' ? '' : ['models', 'channels'].includes(state.view) ? `<button class="button primary" data-action="sync">${icon('refresh')}同步配置</button>` : `<button class="button primary" data-action="help">${icon('plus')}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ''}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ''}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? '演示环境 · 所有操作仅修改演示数据' : 'Docker Engine · 每 10 秒刷新'} · ClawDeck ${esc(state.data.version || '1.0.0-rc.5')}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
   if (focus && $('#search')) {
     $('#search').focus();
     $('#search').setSelectionRange(focus.start, focus.end);
@@ -419,6 +429,7 @@ function drawerContent(c) {
       ],
       ['CPU（单核 = 100%）', percent(c.cpu)],
       ['内存', bytes(c.memory)],
+      ['资源上限', resources.summary(c)],
       [
         '端口映射',
         c.ports
@@ -430,7 +441,7 @@ function drawerContent(c) {
       .map(([k, v]) => `<div class="details-row"><span>${k}</span><strong>${esc(v)}</strong></div>`)
       .join(
         '',
-      )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === 'running' ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' ? 'disabled' : ''}>${icon('stop')}停止</button></div></section><section class="form-section"><h3>复制龙虾</h3><p>复制模型设置、工作区文本文件和 Markdown 记忆，创建独立容器与数据卷。模型 API Key 与认证资料不继承，消息渠道需单独配置。</p><button class="button" data-action="clone" ${c.state !== 'running' ? 'disabled' : ''}>${icon('copy')}复制龙虾</button></section>`;
+      )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === 'running' ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' ? 'disabled' : ''}>${icon('stop')}停止</button></div></section><section class="form-section"><h3>资源分配</h3><p>动态调整当前容器的 CPU、内存和进程数上限。支持预览与用量检查，调整后请同步原部署文件。</p><button class="button" data-action="resources">${icon('chip')}调整资源</button></section><section class="form-section"><h3>复制龙虾</h3><p>复制模型设置、工作区文本文件和 Markdown 记忆，创建独立容器与数据卷。模型 API Key 与认证资料不继承，消息渠道需单独配置。</p><button class="button" data-action="clone" ${c.state !== 'running' ? 'disabled' : ''}>${icon('copy')}复制龙虾</button></section>`;
   if (state.tab === 'logs')
     return `<div class="section-heading"><h3>最近 300 行</h3><button class="button small" data-action="reload-logs">${icon('refresh')}刷新日志</button></div><p class="config-intro">已遮罩常见密钥格式。日志可能含业务内容，请按需查看。</p><pre class="logs">${esc(state.logs ?? '正在读取日志…')}</pre>`;
   if (state.configError)
@@ -871,6 +882,9 @@ document.addEventListener('click', async (event) => {
     case 'create-user':
       if (isAdmin()) accounts.edit();
       break;
+    case 'resources':
+      resources.open(state.data.instances.find((c) => c.id === state.drawer));
+      break;
     case 'return-admin':
       await accounts.preview('admin');
       break;
@@ -1263,5 +1277,5 @@ function ownerOverview() {
   return `<section class="panel"><span class="badge good">实例负责人</span><h2>我的负责实例</h2><p>共分配 ${list.length} 个实例，${list.filter((c) => c.state === 'running').length} 个运行中。可查看状态、日志并执行启动、停止、重启。其他操作请联系管理员。</p></section>${instanceSection()}`;
 }
 function ownerDetails(c) {
-  return `<section class="form-section"><h3>实例状态</h3><div class="details-row"><span>容器</span><strong>${esc(c.container)}</strong></div><div class="details-row"><span>健康状态</span><strong>${esc(c.health)}</strong></div><div class="details-row"><span>CPU</span><strong>${percent(c.cpu)}</strong></div><div class="details-row"><span>内存</span><strong>${bytes(c.memory)}</strong></div></section><section class="form-section"><h3>容器控制</h3><p>停止或重启可能中断正在进行的任务。</p><div class="actions"><button class="button" data-control="start" ${c.state === 'running' || c.writable === false ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('stop')}停止</button></div></section>`;
+  return `<section class="form-section"><h3>实例状态</h3><div class="details-row"><span>容器</span><strong>${esc(c.container)}</strong></div><div class="details-row"><span>健康状态</span><strong>${esc(c.health)}</strong></div><div class="details-row"><span>CPU</span><strong>${percent(c.cpu)}</strong></div><div class="details-row"><span>内存</span><strong>${bytes(c.memory)}</strong></div><div class="details-row"><span>资源上限</span><strong>${esc(resources.summary(c))}</strong></div></section><section class="form-section"><h3>容器控制</h3><p>停止或重启可能中断正在进行的任务。</p><div class="actions"><button class="button" data-control="start" ${c.state === 'running' || c.writable === false ? 'disabled' : ''}>${icon('play')}启动</button><button class="button" data-control="restart" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('refresh')}重启</button><button class="button danger" data-control="stop" ${c.state !== 'running' || c.writable === false ? 'disabled' : ''}>${icon('stop')}停止</button></div></section>`;
 }
