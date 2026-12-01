@@ -1771,6 +1771,66 @@ td .badge {
 .form-error {
   color: #a5332b;
 }
+.resource-modal {
+  width: min(780px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow-y: auto;
+  font-size: 16px;
+}
+.resource-modal p {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.resource-fields,
+.resource-current {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.resource-current {
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef5f1;
+}
+.resource-current span {
+  font-size: 14px;
+}
+.resource-current strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 18px;
+}
+.resource-modal .field span,
+.resource-modal .field small {
+  font-size: 14px;
+}
+.resource-modal input {
+  font-size: 16px;
+}
+.resource-modal .details-row {
+  gap: 16px;
+  font-size: 14px;
+}
+.resource-yaml {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  background: #f0f3f2;
+  font-size: 14px;
+}
+.resource-modal details {
+  margin: 20px 0;
+}
+.resource-modal summary {
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .resource-fields,
+  .resource-current {
+    grid-template-columns: 1fr;
+  }
+}
 </style>
     <script type="module">var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1877,6 +1937,125 @@ function accountUI({ esc: esc2, icon: icon2, api: api2, post: post2, state: stat
 }
 var init_accounts = __esm({
   "public/accounts.js"() {
+  }
+});
+
+// public/resources.js
+function resourceUI({ esc: esc2, api: api2, post: post2, state: state2, refresh: refresh2, toast: toast2, requestId: requestId3 }) {
+  const value = (v) => v == null ? "未限制" : String(Math.round(v * 100) / 100);
+  function summary(c) {
+    const limits = c.resourceLimits;
+    return limits ? `CPU ${value(limits.cpus)} 核 · 内存 ${value(limits.memoryMiB)} MiB · 进程 ${value(limits.pids)}` : "资源上限尚未读取";
+  }
+  async function open(c) {
+    if (!c || state2.data?.user?.role !== "admin" || state2.busy) return;
+    const identity = state2.data.user.id;
+    const modal = document.createElement("div");
+    modal.className = "backdrop modal-backdrop";
+    modal.innerHTML = `<section class="modal resource-modal" role="dialog" aria-modal="true" aria-labelledby="resource-heading"><h2 id="resource-heading">调整资源 · ${esc2(c.name)}</h2><div data-content aria-live="polite">正在读取当前资源限制…</div><p class="form-error" role="alert"></p><div class="actions"><button type="button" class="button" data-close>关闭</button></div></section>`;
+    document.body.append(modal);
+    const content = modal.querySelector("[data-content]");
+    const errorBox = modal.querySelector(".form-error");
+    const close = modal.querySelector("[data-close]");
+    close.onclick = () => modal.remove();
+    close.focus();
+    const current2 = () => modal.isConnected && state2.data?.user?.id === identity && state2.data?.user?.role === "admin";
+    const report = (plan) => `<div class="resource-changes">${plan.changes.map((v) => `<div class="details-row"><span>${esc2(v.label)}</span><strong>${esc2(value(v.before))} → ${esc2(value(v.after))}</strong></div>`).join("")}</div>${plan.warnings.map((w) => `<p class="notice">${esc2(w)}</p>`).join("")}<details><summary>Compose 服务配置片段</summary><p>合并到原服务下；如已有 deploy.resources.limits，也要保持对应值一致。</p><pre class="resource-yaml">${esc2(plan.composeSnippet)}</pre></details>`;
+    try {
+      const snapshot = await api2(`/instances/${c.id}/resources`);
+      if (!current2()) return;
+      const { limits, usage, supported, host } = snapshot;
+      content.innerHTML = `<p>逐实例设置资源上限。当前容器可用的项目如下，留空保留现值。</p><p class="muted">${snapshot.compose.project ? `Compose：${esc2(snapshot.compose.project)} / ${esc2(snapshot.compose.service)}` : "独立容器"} · ${esc2(snapshot.state)}</p><div class="resource-current"><span>CPU 上限 <strong>${esc2(value(limits.cpus))} 核</strong></span><span>内存上限 <strong>${esc2(value(limits.memoryMiB))} MiB</strong></span><span>进程 / 线程上限 <strong>${esc2(value(limits.pids))}</strong></span></div><p class="muted">当前内存（含缓存）：${usage.memoryMiB === null ? "读取失败" : Math.ceil(usage.memoryMiB) + " MiB"}；进程 / 线程：${usage.pids ?? "读取失败"}。宿主机：${host.cpus} 核 / ${host.memoryMiB} MiB。</p>${!supported.linux ? '<p class="notice">仅支持 Linux Docker Engine。</p>' : ""}<form><div class="resource-fields">${[
+        ["cpus", "CPU 上限（核）", "0.1", host.cpus, "0.01", supported.cpu, "例如 1.5"],
+        ["memoryMiB", "内存上限（MiB）", "64", host.memoryMiB, "1", supported.memory, "例如 2048"],
+        ["pids", "进程 / 线程数上限", "32", "65536", "1", supported.pids, "例如 256"]
+      ].map(
+        ([name, label, min, max, step, enabled, placeholder]) => `<label class="field"><span>${label}</span><input type="number" name="${name}" min="${min}" max="${max}" step="${step}" placeholder="${placeholder}" ${enabled && supported.linux ? "" : "disabled"}><small>${enabled ? "留空保留；本版不支持解除上限。" : "宿主机不支持此项。"}</small></label>`
+      ).join(
+        ""
+      )}</div><div data-report aria-live="polite"></div><div class="actions"><button class="button primary" type="submit">预览变更</button></div></form>`;
+      const form = content.querySelector("form");
+      const output = form.querySelector("[data-report]");
+      const submit = form.querySelector("[type=submit]");
+      let plan = null, payload = null, key = null;
+      form.oninput = () => {
+        plan = null;
+        payload = null;
+        key = null;
+        output.innerHTML = "";
+        errorBox.textContent = "";
+        submit.textContent = "预览变更";
+      };
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        if (modal.dataset.pending === "true" || !current2()) return;
+        const applying = !!plan;
+        const input = { revision: snapshot.revision };
+        for (const [name, raw] of new FormData(form)) if (raw.trim()) input[name] = Number(raw);
+        modal.dataset.pending = "true";
+        state2.busy = true;
+        form.querySelectorAll("input:not(:disabled)").forEach((el) => {
+          el.dataset.editable = "true";
+          el.disabled = true;
+        });
+        submit.disabled = true;
+        close.disabled = true;
+        errorBox.textContent = "";
+        submit.textContent = applying ? "正在应用…" : "正在检查…";
+        let terminal = false;
+        try {
+          if (!applying) {
+            plan = await post2(`/instances/${c.id}/resources-preview`, input);
+            if (!current2()) return;
+            payload = input;
+            key = requestId3();
+            output.innerHTML = report(plan);
+            submit.textContent = "确认应用资源限制";
+          } else {
+            const result = await api2(`/instances/${c.id}/resources`, {
+              method: "POST",
+              headers: { "Idempotency-Key": key },
+              body: JSON.stringify(payload)
+            });
+            if (!current2()) return;
+            terminal = true;
+            output.innerHTML = `<p class="notice">资源限制已更新并由 Docker 配置回读确认。${result.demo ? "当前为演示数据。" : ""}</p>${report(result)}`;
+            if (result.warning) errorBox.textContent = result.warning;
+            submit.textContent = "已应用";
+            await refresh2();
+            toast2("资源限制已更新");
+          }
+        } catch (error) {
+          if (!current2()) return;
+          errorBox.textContent = error.message + (applying ? " 请关闭后重新读取实际限制，再决定下一步。" : "");
+          terminal = applying;
+          plan = null;
+          payload = null;
+          submit.textContent = applying ? "请重新读取" : "预览变更";
+        } finally {
+          state2.busy = false;
+          modal.dataset.pending = "false";
+          close.disabled = false;
+          submit.disabled = terminal;
+          if (!terminal)
+            form.querySelectorAll("[data-editable]").forEach((el) => {
+              el.disabled = false;
+              delete el.dataset.editable;
+            });
+        }
+      };
+      form.querySelector("input:not(:disabled)")?.focus();
+    } catch (error) {
+      if (current2()) {
+        content.textContent = "无法读取资源限制。";
+        errorBox.textContent = error.message;
+      }
+    }
+  }
+  return { open, summary };
+}
+var init_resources = __esm({
+  "public/resources.js"() {
   }
 });
 
@@ -2009,7 +2188,7 @@ function render() {
     ([key, symbol, name]) => `<button data-view="${key}" aria-label="${name}" title="${name}" class="${state.view === key ? "active" : ""}">${icon(symbol)}<span>${name}</span>${key === "instances" ? `<span class="count">${instances.length}</span>` : ""}</button>`
   ).join(
     ""
-  )}</nav><div class="sidebar-bottom">${isAdmin() ? `<nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === "settings" ? "active" : ""}">${icon("settings")}<span>服务器设置</span></button></nav>` : `<nav class="nav"><button data-action="${state.demo ? "return-admin" : "my-password"}">${icon("key")}<span>${state.demo ? "返回管理员演示" : "修改我的密码"}</span></button></nav>`}<div class="node-status"><strong><i class="dot"></i>${state.demo ? "演示服务器" : esc(server.name)}</strong>${state.demo ? "数据仅用于界面预览" : state.error ? "连接中断 · 等待重试" : "Docker Engine 已连接"}</div><div class="profile"><div class="avatar">${isAdmin() ? "AD" : "OP"}</div><div>${esc(state.data.user.displayName)}<small>${isAdmin() ? "服务器管理员" : "实例负责人"}</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon("logout")}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon("menu")}</button><span>工作空间</span>${icon("chevron")}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? "连接中断" : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString("zh-CN", { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}${isAdmin() ? `<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon("shield")}</button>` : ""}</div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: "FLEET OVERVIEW", instances: "YOUR OPENCLAW FLEET", models: "MODEL WORKSPACE", channels: "CHANNEL WORKSPACE", events: "ACTIVITY LOG", settings: "SERVER SETTINGS", users: "PEOPLE & ACCESS" }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: "一眼掌握运行状态，让每一只龙虾各司其职。", instances: isAdmin() ? "集中管理所有 OpenClaw 容器与独立配置。" : "查看负责实例的状态、日志，并执行启停与重启。", models: "为每只龙虾选择模型，集中维护提供商与访问密钥。", channels: "管理每个实例的消息渠道与机器人账号。", events: "记录从面板发起的管理操作与执行结果。", settings: "查看服务器信息，配置实例的发现与访问方式。", users: "由管理员创建负责人，按实例分配运行管理权限。" }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon("refresh")}<span class="refresh-label">刷新状态</span></button>${!isAdmin() || state.view === "users" ? "" : ["models", "channels"].includes(state.view) ? `<button class="button primary" data-action="sync">${icon("refresh")}同步配置</button>` : `<button class="button primary" data-action="help">${icon("plus")}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ""}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ""}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? "演示环境 · 所有操作仅修改演示数据" : "Docker Engine · 每 10 秒刷新"} · ClawDeck ${esc(state.data.version || "1.0.0-rc.4")}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
+  )}</nav><div class="sidebar-bottom">${isAdmin() ? `<nav class="nav"><button data-view="settings" aria-label="服务器设置" title="服务器设置" class="${state.view === "settings" ? "active" : ""}">${icon("settings")}<span>服务器设置</span></button></nav>` : `<nav class="nav"><button data-action="${state.demo ? "return-admin" : "my-password"}">${icon("key")}<span>${state.demo ? "返回管理员演示" : "修改我的密码"}</span></button></nav>`}<div class="node-status"><strong><i class="dot"></i>${state.demo ? "演示服务器" : esc(server.name)}</strong>${state.demo ? "数据仅用于界面预览" : state.error ? "连接中断 · 等待重试" : "Docker Engine 已连接"}</div><div class="profile"><div class="avatar">${isAdmin() ? "AD" : "OP"}</div><div>${esc(state.data.user.displayName)}<small>${isAdmin() ? "服务器管理员" : "实例负责人"}</small></div><button data-action="logout" aria-label="退出登录" title="退出登录">${icon("logout")}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="mobile-menu" data-action="menu" aria-label="打开导航">${icon("menu")}</button><span>工作空间</span>${icon("chevron")}<strong>主服务器</strong></div><div class="top-actions"><span class="updated">${state.error ? "连接中断" : `更新于 ${new Date(state.data.updatedAt).toLocaleTimeString("zh-CN", { hour12: false })}`}</span><span class="divider"></span>${state.demo ? '<span class="badge demo">演示模式</span>' : '<span class="badge good"><i class="dot"></i>本机连接</span>'}${isAdmin() ? `<button class="icon-button" data-action="help" aria-label="接入说明" title="接入说明">${icon("shield")}</button>` : ""}</div></header><div class="content"><div class="page-heading"><div><div class="eyebrow">${{ overview: "FLEET OVERVIEW", instances: "YOUR OPENCLAW FLEET", models: "MODEL WORKSPACE", channels: "CHANNEL WORKSPACE", events: "ACTIVITY LOG", settings: "SERVER SETTINGS", users: "PEOPLE & ACCESS" }[state.view]}</div><h1>${viewNames[state.view]}</h1><p>${{ overview: "一眼掌握运行状态，让每一只龙虾各司其职。", instances: isAdmin() ? "集中管理所有 OpenClaw 容器与独立配置。" : "查看负责实例的状态、日志，并执行启停与重启。", models: "为每只龙虾选择模型，集中维护提供商与访问密钥。", channels: "管理每个实例的消息渠道与机器人账号。", events: "记录从面板发起的管理操作与执行结果。", settings: "查看服务器信息，配置实例的发现与访问方式。", users: "由管理员创建负责人，按实例分配运行管理权限。" }[state.view]}</p></div><div class="actions"><button class="button" data-action="refresh" aria-label="刷新状态" title="刷新状态">${icon("refresh")}<span class="refresh-label">刷新状态</span></button>${!isAdmin() || state.view === "users" ? "" : ["models", "channels"].includes(state.view) ? `<button class="button primary" data-action="sync">${icon("refresh")}同步配置</button>` : `<button class="button primary" data-action="help">${icon("plus")}接入龙虾</button>`}</div></div>${state.error ? `<div class="notice error" role="alert">${esc(state.error)} · 当前展示的是最后一次成功读取的数据。</div>` : ""}${state.data.auditWarning ? `<div class="notice error" role="alert">${esc(state.data.auditWarning)}</div>` : ""}${page()}<footer class="footnote"><span><i class="dot"></i>${state.demo ? "演示环境 · 所有操作仅修改演示数据" : "Docker Engine · 每 10 秒刷新"} · ClawDeck ${esc(state.data.version || "1.0.0-rc.5")}</span><span>Enterprise OpenClaw Management</span></footer></div></main>`;
   if (focus && $("#search")) {
     $("#search").focus();
     $("#search").setSelectionRange(focus.start, focus.end);
@@ -2162,13 +2341,14 @@ function drawerContent(c) {
       ],
       ["CPU（单核 = 100%）", percent(c.cpu)],
       ["内存", bytes(c.memory)],
+      ["资源上限", resources.summary(c)],
       [
         "端口映射",
         c.ports.filter((p) => p.public).map((p) => `${p.ip || "0.0.0.0"}:${p.public} → ${p.private}`).join("，") || "未公开端口"
       ]
     ].map(([k, v]) => `<div class="details-row"><span>${k}</span><strong>${esc(v)}</strong></div>`).join(
       ""
-    )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === "running" ? "disabled" : ""}>${icon("play")}启动</button><button class="button" data-control="restart" ${c.state !== "running" ? "disabled" : ""}>${icon("refresh")}重启</button><button class="button danger" data-control="stop" ${c.state !== "running" ? "disabled" : ""}>${icon("stop")}停止</button></div></section><section class="form-section"><h3>复制龙虾</h3><p>复制模型设置、工作区文本文件和 Markdown 记忆，创建独立容器与数据卷。模型 API Key 与认证资料不继承，消息渠道需单独配置。</p><button class="button" data-action="clone" ${c.state !== "running" ? "disabled" : ""}>${icon("copy")}复制龙虾</button></section>`;
+    )}</section><section class="form-section"><h3>接入自检与容器控制</h3><p>自检验证配置读取、临时文件写入与原生校验能力。</p><button class="button" data-action="diagnostics">运行接入自检</button><div class="actions"><button class="button" data-control="start" ${c.state === "running" ? "disabled" : ""}>${icon("play")}启动</button><button class="button" data-control="restart" ${c.state !== "running" ? "disabled" : ""}>${icon("refresh")}重启</button><button class="button danger" data-control="stop" ${c.state !== "running" ? "disabled" : ""}>${icon("stop")}停止</button></div></section><section class="form-section"><h3>资源分配</h3><p>动态调整当前容器的 CPU、内存和进程数上限。支持预览与用量检查，调整后请同步原部署文件。</p><button class="button" data-action="resources">${icon("chip")}调整资源</button></section><section class="form-section"><h3>复制龙虾</h3><p>复制模型设置、工作区文本文件和 Markdown 记忆，创建独立容器与数据卷。模型 API Key 与认证资料不继承，消息渠道需单独配置。</p><button class="button" data-action="clone" ${c.state !== "running" ? "disabled" : ""}>${icon("copy")}复制龙虾</button></section>`;
   if (state.tab === "logs")
     return `<div class="section-heading"><h3>最近 300 行</h3><button class="button small" data-action="reload-logs">${icon("refresh")}刷新日志</button></div><p class="config-intro">已遮罩常见密钥格式。日志可能含业务内容，请按需查看。</p><pre class="logs">${esc(state.logs ?? "正在读取日志…")}</pre>`;
   if (state.configError)
@@ -2699,12 +2879,13 @@ function ownerOverview() {
   return `<section class="panel"><span class="badge good">实例负责人</span><h2>我的负责实例</h2><p>共分配 ${list.length} 个实例，${list.filter((c) => c.state === "running").length} 个运行中。可查看状态、日志并执行启动、停止、重启。其他操作请联系管理员。</p></section>${instanceSection()}`;
 }
 function ownerDetails(c) {
-  return `<section class="form-section"><h3>实例状态</h3><div class="details-row"><span>容器</span><strong>${esc(c.container)}</strong></div><div class="details-row"><span>健康状态</span><strong>${esc(c.health)}</strong></div><div class="details-row"><span>CPU</span><strong>${percent(c.cpu)}</strong></div><div class="details-row"><span>内存</span><strong>${bytes(c.memory)}</strong></div></section><section class="form-section"><h3>容器控制</h3><p>停止或重启可能中断正在进行的任务。</p><div class="actions"><button class="button" data-control="start" ${c.state === "running" || c.writable === false ? "disabled" : ""}>${icon("play")}启动</button><button class="button" data-control="restart" ${c.state !== "running" || c.writable === false ? "disabled" : ""}>${icon("refresh")}重启</button><button class="button danger" data-control="stop" ${c.state !== "running" || c.writable === false ? "disabled" : ""}>${icon("stop")}停止</button></div></section>`;
+  return `<section class="form-section"><h3>实例状态</h3><div class="details-row"><span>容器</span><strong>${esc(c.container)}</strong></div><div class="details-row"><span>健康状态</span><strong>${esc(c.health)}</strong></div><div class="details-row"><span>CPU</span><strong>${percent(c.cpu)}</strong></div><div class="details-row"><span>内存</span><strong>${bytes(c.memory)}</strong></div><div class="details-row"><span>资源上限</span><strong>${esc(resources.summary(c))}</strong></div></section><section class="form-section"><h3>容器控制</h3><p>停止或重启可能中断正在进行的任务。</p><div class="actions"><button class="button" data-control="start" ${c.state === "running" || c.writable === false ? "disabled" : ""}>${icon("play")}启动</button><button class="button" data-control="restart" ${c.state !== "running" || c.writable === false ? "disabled" : ""}>${icon("refresh")}重启</button><button class="button danger" data-control="stop" ${c.state !== "running" || c.writable === false ? "disabled" : ""}>${icon("stop")}停止</button></div></section>`;
 }
-var configGate, $, esc, icons, icon, MASK2, state, isAdmin, authEpoch, resetView, accounts, viewNames, channelName, bytes, percent, since, uptime, issue, requestId2, post;
+var configGate, $, esc, icons, icon, MASK2, state, isAdmin, authEpoch, resetView, accounts, viewNames, resources, channelName, bytes, percent, since, uptime, issue, requestId2, post;
 var init_app = __esm({
   async "public/app.js"() {
     init_accounts();
+    init_resources();
     init_editor();
     configGate = new RequestGate();
     $ = (selector) => document.querySelector(selector);
@@ -2800,6 +2981,15 @@ var init_app = __esm({
       settings: "服务器设置",
       users: "用户管理"
     };
+    resources = resourceUI({
+      esc,
+      api: (...args) => api(...args),
+      post: (...args) => post(...args),
+      state,
+      refresh,
+      toast,
+      requestId: () => requestId2()
+    });
     channelName = {
       feishu: "飞书",
       telegram: "Telegram",
@@ -2898,6 +3088,9 @@ var init_app = __esm({
       switch (d.action) {
         case "create-user":
           if (isAdmin()) accounts.edit();
+          break;
+        case "resources":
+          resources.open(state.data.instances.find((c) => c.id === state.drawer));
           break;
         case "return-admin":
           await accounts.preview("admin");
@@ -3071,6 +3264,172 @@ var init_app = __esm({
   }
 });
 
+// lib/http.mjs
+var fail = (status2, message) => Object.assign(new Error(message), { status: status2 });
+
+// lib/resources-core.mjs
+var MiB = 1024 ** 2;
+var number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
+var resourceKeys = [
+  "NanoCpus",
+  "CpuPeriod",
+  "CpuQuota",
+  "Memory",
+  "MemorySwap",
+  "MemoryReservation",
+  "PidsLimit"
+];
+function resourceLimits(host = {}) {
+  return {
+    cpus: host.NanoCpus > 0 ? host.NanoCpus / 1e9 : host.CpuQuota > 0 ? host.CpuQuota / (host.CpuPeriod || 1e5) : null,
+    memoryMiB: host.Memory > 0 ? host.Memory / MiB : null,
+    pids: host.PidsLimit > 0 ? host.PidsLimit : null
+  };
+}
+function resourceSnapshot(details, info, stats) {
+  const host = details.HostConfig || {};
+  const raw = Object.fromEntries(resourceKeys.map((key) => [key, number(host[key])]));
+  raw.CpusetCpus = String(host.CpusetCpus || "").slice(0, 256);
+  const live = ["running", "paused"].includes(details.State?.Status);
+  return {
+    id: details.Id,
+    state: details.State?.Status,
+    raw,
+    limits: resourceLimits(raw),
+    host: { cpus: number(info.NCPU), memoryMiB: Math.floor(number(info.MemTotal) / MiB) },
+    supported: {
+      linux: info.OSType === "linux",
+      cpu: info.CpuCfsQuota === true && info.CpuCfsPeriod === true,
+      memory: info.MemoryLimit === true,
+      swap: info.SwapLimit === true,
+      pids: info.PidsLimit === true
+    },
+    usage: {
+      memoryMiB: live ? number(stats?.memory_stats?.usage, null) === null ? null : stats.memory_stats.usage / MiB : 0,
+      pids: live ? number(stats?.pids_stats?.current, null) : 0
+    },
+    compose: {
+      project: String(details.Config?.Labels?.["com.docker.compose.project"] || "").slice(0, 128),
+      service: String(details.Config?.Labels?.["com.docker.compose.service"] || "").slice(0, 128)
+    }
+  };
+}
+function resourceVersion(snapshot) {
+  const { usage, revision: revision2, ...stable } = snapshot;
+  return stable;
+}
+function planResources(snapshot, input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some((key) => !["cpus", "memoryMiB", "pids", "revision"].includes(key)))
+    throw fail(400, "仅支持 CPU、内存和进程数限制。");
+  if (!snapshot.supported.linux) throw fail(409, "资源调整仅支持 Linux Docker Engine。");
+  if (!["running", "paused", "created", "exited"].includes(snapshot.state))
+    throw fail(409, "当前容器状态不支持资源调整，请稍后重新读取。");
+  const { raw, limits, supported, usage } = snapshot;
+  const update = {}, changes = [], warnings = [];
+  const add = (field2, label, before, after) => changes.push({ field: field2, label, before, after });
+  const check = (key, min, max, integer) => {
+    const v = input[key];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer ? !Number.isInteger(v) : Math.abs(v * 100 - Math.round(v * 100)) > 1e-7))
+      throw fail(400, `${key} 应为 ${min}–${max} 的${integer ? "整数" : "数字（最多两位小数）"}。`);
+    return v;
+  };
+  if (input.cpus !== void 0) {
+    const v = check("cpus", 0.1, Math.min(snapshot.host.cpus, 1024), false);
+    if (!supported.cpu) throw fail(409, "宿主机未启用 CPU 配额控制。");
+    if (v !== limits.cpus) {
+      if (raw.NanoCpus > 0 || raw.CpuPeriod <= 0 && raw.CpuQuota <= 0)
+        update.NanoCpus = Math.round(v * 1e9);
+      else {
+        update.CpuPeriod = raw.CpuPeriod || 1e5;
+        update.CpuQuota = Math.round(v * update.CpuPeriod);
+        if (update.CpuQuota < 1e3) throw fail(400, "此 CPU 周期下配额过低，请增大 CPU 限制。");
+      }
+      add("cpus", "CPU（核）", limits.cpus, v);
+    }
+  }
+  if (input.memoryMiB !== void 0) {
+    const v = check("memoryMiB", 64, snapshot.host.memoryMiB, true);
+    if (!supported.memory) throw fail(409, "宿主机未启用内存限制。");
+    if (v !== limits.memoryMiB) {
+      if (v * MiB < raw.MemoryReservation) throw fail(409, "内存上限不能低于现有内存保留值。");
+      if ((limits.memoryMiB === null || v < limits.memoryMiB) && ["running", "paused"].includes(snapshot.state)) {
+        if (usage.memoryMiB === null) throw fail(409, "无法读取内存用量，暂不允许缩小上限。");
+        const floor = Math.ceil(usage.memoryMiB + Math.max(64, usage.memoryMiB * 0.2));
+        if (v < floor)
+          throw fail(409, `当前内存用量需要至少 ${floor} MiB（含安全余量），请提高上限。`);
+      }
+      update.Memory = v * MiB;
+      update.MemorySwap = !supported.swap || raw.MemorySwap === -1 ? -1 : update.Memory + (raw.Memory > 0 && raw.MemorySwap > 0 ? Math.max(0, raw.MemorySwap - raw.Memory) : update.Memory);
+      add("memoryMiB", "内存（MiB）", limits.memoryMiB, v);
+      add(
+        "memorySwapMiB",
+        "内存 + swap（MiB）",
+        raw.MemorySwap > 0 ? raw.MemorySwap / MiB : null,
+        update.MemorySwap > 0 ? update.MemorySwap / MiB : null
+      );
+      warnings.push("内存检查包含缓存并预留余量；用量仍可能在提交后增长，过低的上限可能触发 OOM。");
+      if (!supported.swap) warnings.push("宿主机不支持 swap 限额，本次仅限制物理内存。");
+    }
+  }
+  if (input.pids !== void 0) {
+    const v = check("pids", 32, 65536, true);
+    if (!supported.pids) throw fail(409, "宿主机未启用进程数限制。");
+    if (v !== limits.pids) {
+      if ((limits.pids === null || v < limits.pids) && ["running", "paused"].includes(snapshot.state)) {
+        if (usage.pids === null) throw fail(409, "无法读取进程数，暂不允许缩小上限。");
+        if (v < usage.pids + 16)
+          throw fail(409, `进程数上限至少需要 ${usage.pids + 16}（含线程和安全余量）。`);
+      }
+      update.PidsLimit = v;
+      add("pids", "进程 / 线程数", limits.pids, v);
+    }
+  }
+  if (!changes.length) throw fail(400, "请填写至少一项不同于当前值的资源上限；留空表示保留。");
+  warnings.push("资源上限不是预留资源，各容器仍共享宿主机容量。");
+  if (raw.CpusetCpus) warnings.push(`现有 CPU 绑定 ${raw.CpusetCpus} 保持不变。`);
+  if (!["running", "paused"].includes(snapshot.state))
+    warnings.push("容器已停止，资源限制将在下次启动时生效。");
+  warnings.push(
+    "调整保存在当前容器中。请将下方片段合并到原 Compose 服务（或更新原创建命令）；重建容器会采用部署文件中的值。"
+  );
+  const yaml = [];
+  if (update.NanoCpus) yaml.push(`cpus: ${JSON.stringify(String(update.NanoCpus / 1e9))}`);
+  if (update.CpuPeriod)
+    yaml.push(`cpu_period: ${update.CpuPeriod}`, `cpu_quota: ${update.CpuQuota}`);
+  if (update.Memory)
+    yaml.push(`mem_limit: ${update.Memory}`, `memswap_limit: ${update.MemorySwap}`);
+  if (update.PidsLimit) yaml.push(`pids_limit: ${update.PidsLimit}`);
+  return { update, changes, warnings, composeSnippet: yaml.join("\n") };
+}
+function demoResources(c, server) {
+  return resourceSnapshot(
+    {
+      Id: c.id,
+      State: { Status: c.state },
+      HostConfig: c.resourceConfig,
+      Config: {
+        Labels: c.project === "ClawDeck" ? {} : { "com.docker.compose.project": c.project, "com.docker.compose.service": "openclaw" }
+      }
+    },
+    {
+      NCPU: server.cpus,
+      MemTotal: server.memory,
+      OSType: "linux",
+      CpuCfsQuota: true,
+      CpuCfsPeriod: true,
+      MemoryLimit: true,
+      SwapLimit: true,
+      PidsLimit: true
+    },
+    { memory_stats: { usage: c.memory }, pids_stats: { current: 24 } }
+  );
+}
+function applyDemoResources(c, plan) {
+  Object.assign(c.resourceConfig, plan.update);
+  c.resourceLimits = resourceLimits(c.resourceConfig);
+  c.memoryLimit = c.resourceConfig.Memory;
+}
+
 // lib/demo.mjs
 var GB = 1024 ** 3;
 function demoData() {
@@ -3161,6 +3520,8 @@ function demoData() {
     cpu: r[7],
     memory: r[8] * GB,
     memoryLimit: 2 * GB,
+    resourceConfig: { NanoCpus: 2e9, Memory: 2 * GB, MemorySwap: 4 * GB, PidsLimit: 256 },
+    resourceLimits: resourceLimits({ NanoCpus: 2e9, Memory: 2 * GB, PidsLimit: 256 }),
     startedAt: new Date(Date.now() - r[9] * 864e5).toISOString(),
     ports: [{ private: 18789, public: 18789 + i, ip: "127.0.0.1" }],
     url: null,
@@ -3451,9 +3812,6 @@ function cloneDemo(db, source, input, newId) {
   };
 }
 
-// lib/http.mjs
-var fail = (status2, message) => Object.assign(new Error(message), { status: status2 });
-
 // lib/user-input.mjs
 var USERNAME = /^[a-z][a-z0-9_-]{2,31}$/;
 var CONTAINER = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -3505,6 +3863,7 @@ function scopedOverview(user, data) {
     "cpu",
     "memory",
     "memoryLimit",
+    "resourceLimits",
     "startedAt",
     "writable"
   ];
@@ -3598,12 +3957,32 @@ function createDemoFetch() {
           updatedAt: (/* @__PURE__ */ new Date()).toISOString()
         });
       const match = route.match(
-        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/
+        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone|resources|resources-preview)$/
       );
       if (!match) return respond({ error: "离线预览不支持此操作。" }, 404);
       const [, id2, action] = match, c = previewDB.instances.find((c2) => c2.id === id2);
       authorizeInstance(user, id2, action);
       if (!c) return respond({ error: "演示实例不存在。" }, 404);
+      if (action === "resources" || action === "resources-preview") {
+        const snapshot = demoResources(c, previewDB.server);
+        snapshot.revision = revision(resourceVersion(snapshot));
+        if (options.method !== "POST") return respond(snapshot);
+        const input2 = JSON.parse(options.body);
+        if (input2.revision !== snapshot.revision)
+          return respond({ error: "资源限制或容器状态已变化，请重新读取。" }, 409);
+        const plan = planResources(snapshot, input2);
+        if (action === "resources-preview")
+          return respond({ ...plan, revision: snapshot.revision, demo: true });
+        applyDemoResources(c, plan);
+        const after = demoResources(c, previewDB.server);
+        after.revision = revision(resourceVersion(after));
+        record(
+          c,
+          action,
+          plan.changes.map((v) => `${v.label}: ${v.before ?? "未限制"} → ${v.after ?? "未限制"}`).join("；")
+        );
+        return respond({ ok: true, ...plan, snapshot: after, demo: true });
+      }
       if (action === "logs")
         return respond({
           text: (/* @__PURE__ */ new Date()).toISOString() + " [DEMO] " + c.container + "\n[info] offline preview · no real server connected",

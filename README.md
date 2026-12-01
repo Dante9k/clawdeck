@@ -11,7 +11,7 @@ The current release candidate is a **single-host pilot edition** for trusted adm
 [![Release checks](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Dante9k/clawdeck/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-476c51.svg)](LICENSE)
 
-> **1.0.0-rc.4 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
+> **1.0.0-rc.5 — release candidate.** Built for trusted administrators of a single server. The dashboard currently uses Chinese; the website and deployment guide are bilingual. Validate your exact OpenClaw image before production rollout. See the [acceptance checklist](docs/RELEASE.md).
 
 ## Why ClawDeck?
 
@@ -90,6 +90,12 @@ Secrets are masked in API responses and diffs. Actual configurations and backups
 Supported editing requires a running container with Node.js, a readable regular configuration file and a working `openclaw config validate --json` command. Native validation must return explicit success. Include-based and read-only configurations are refused. See [compatibility and acceptance](docs/RELEASE.md) before adopting an image.
 
 ClawDeck is an independent community project, not affiliated with or endorsed by OpenClaw.
+
+## Dynamic resource limits
+
+As an administrator, open **实例 → 管理 → 总览 → 调整资源** to preview and apply CPU, memory and PID limits per container. Running Linux containers update without a restart; stopped containers use the limits on their next start. Owners can view limits but cannot edit them. Live shrink checks, revision conflicts, idempotency and operation records are included.
+
+Changes persist for the existing container. Merge the generated service snippet into your original Compose file before recreation; ClawDeck does not edit host deployment files. Limits are ceilings, not reserved capacity or automatic balancing. See the [resource guide and acceptance checks](docs/RESOURCES.md).
 
 ## Development
 

@@ -3,6 +3,12 @@ import { redact, editable, applyEditable, configDiff } from '../lib/config-core.
 import { cloneInput, cloneDemo } from '../lib/clone-config.mjs';
 import { ownerInput, passwordInput } from '../lib/user-input.mjs';
 import { authorizeInstance, requireAdmin, scopedOverview } from '../lib/access.mjs';
+import {
+  planResources,
+  resourceVersion,
+  demoResources,
+  applyDemoResources,
+} from '../lib/resources-core.mjs';
 const requestId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -93,13 +99,35 @@ export function createDemoFetch() {
           updatedAt: new Date().toISOString(),
         });
       const match = route.match(
-        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone)$/,
+        /^\/instances\/([\w-]+)\/(start|stop|restart|logs|config|validate|preview|backups|restore|diagnostics|clone-preview|clone|resources|resources-preview)$/,
       );
       if (!match) return respond({ error: '离线预览不支持此操作。' }, 404);
       const [, id, action] = match,
         c = previewDB.instances.find((c) => c.id === id);
       authorizeInstance(user, id, action);
       if (!c) return respond({ error: '演示实例不存在。' }, 404);
+      if (action === 'resources' || action === 'resources-preview') {
+        const snapshot = demoResources(c, previewDB.server);
+        snapshot.revision = revision(resourceVersion(snapshot));
+        if (options.method !== 'POST') return respond(snapshot);
+        const input = JSON.parse(options.body);
+        if (input.revision !== snapshot.revision)
+          return respond({ error: '资源限制或容器状态已变化，请重新读取。' }, 409);
+        const plan = planResources(snapshot, input);
+        if (action === 'resources-preview')
+          return respond({ ...plan, revision: snapshot.revision, demo: true });
+        applyDemoResources(c, plan);
+        const after = demoResources(c, previewDB.server);
+        after.revision = revision(resourceVersion(after));
+        record(
+          c,
+          action,
+          plan.changes
+            .map((v) => `${v.label}: ${v.before ?? '未限制'} → ${v.after ?? '未限制'}`)
+            .join('；'),
+        );
+        return respond({ ok: true, ...plan, snapshot: after, demo: true });
+      }
       if (action === 'logs')
         return respond({
           text:

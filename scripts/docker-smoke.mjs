@@ -53,6 +53,10 @@ try {
     gateway,
     '--label',
     'io.clawdeck.managed=true',
+    '--cpu-period',
+    '100000',
+    '--cpu-quota',
+    '200000',
     '--tmpfs',
     '/state',
     image,
@@ -148,7 +152,34 @@ try {
     true,
   );
   await request('/instances/' + id + '/stop', 'POST');
+  const stoppedResources = (await request('/instances/' + id + '/resources')).value;
+  await request('/instances/' + id + '/resources', 'POST', {
+    revision: stoppedResources.revision,
+    memoryMiB: 512,
+  });
   await request('/instances/' + id + '/start', 'POST');
+  for (const target of [id, copy.id]) {
+    const beforeUpdate = JSON.parse(docker('inspect', target))[0];
+    const resources = (await request('/instances/' + target + '/resources')).value;
+    const patch = { revision: resources.revision, cpus: 1, memoryMiB: 768, pids: 128 };
+    await request('/instances/' + target + '/resources-preview', 'POST', patch);
+    const headers = { 'Idempotency-Key': 'resources-' + target.slice(0, 12) + '-' + suffix };
+    await request('/instances/' + target + '/resources', 'POST', patch, headers);
+    assert.equal(
+      (await request('/instances/' + target + '/resources', 'POST', patch, headers)).value.replayed,
+      true,
+    );
+    const afterUpdate = JSON.parse(docker('inspect', target))[0];
+    assert.equal(
+      afterUpdate.State.StartedAt,
+      beforeUpdate.State.StartedAt,
+      'resource update must not restart the container',
+    );
+    assert.equal(afterUpdate.HostConfig.Memory, 768 * 1024 ** 2);
+    assert.equal(afterUpdate.HostConfig.PidsLimit, 128);
+    if (target === id) assert.equal(afterUpdate.HostConfig.CpuQuota, 100000);
+    else assert.equal(afterUpdate.HostConfig.NanoCpus, 1e9);
+  }
   const adminCookie = cookie;
   const ownerPassword = randomBytes(24).toString('hex');
   const owner = (
@@ -178,6 +209,9 @@ try {
   await request('/instances/' + id + '/logs');
   await request('/instances/' + id + '/restart', 'POST');
   await request('/instances/' + id + '/config', 'GET', {}, {}, 403);
+  await request('/instances/' + id + '/resources', 'GET', {}, {}, 403);
+  await request('/instances/' + id + '/resources', 'POST', { cpus: 2 }, {}, 403);
+  await request('/instances/' + id + '/resources-preview', 'POST', { cpus: 2 }, {}, 403);
   await request('/instances/' + copy.id + '/logs', 'GET', {}, {}, 403);
   await request('/users', 'GET', {}, {}, 403);
   await request(
@@ -188,7 +222,7 @@ try {
   );
   await request('/overview', 'GET', {}, {}, 401);
   console.log(
-    'Docker fixture smoke passed: exec, validation, redaction, backup, clone, lifecycle, idempotency, owner assignment and access revocation.',
+    'Docker fixture smoke passed: exec, validation, redaction, backup, clone, lifecycle, live/stopped resource updates, idempotency, owner assignment and access revocation.',
   );
 } finally {
   for (const name of [panel, gateway, cloneName])

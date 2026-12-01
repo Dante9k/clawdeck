@@ -146,6 +146,8 @@ test('owner receives only assigned status/logs/lifecycle; all administrative API
     'restore',
     'validate',
     'preview',
+    'resources',
+    'resources-preview',
   ]) {
     assert.equal((await operator(`/instances/${assigned}/${action}`)).status, 403, action);
     assert.equal((await operator(`/instances/${assigned}/${action}`, {})).status, 403, action);
